@@ -30,6 +30,7 @@ OFFER_TIMEOUT = 2.5  # ... while the options panel waits to open
 WINDOW = 1177  # Skyline's
 PATH = '/catchmeup/'  # in a clip's address
 FIRST_WAIT = 45  # s the first goal may take to be cut (about 12)
+GETTING_SHOWN = 15000  # ms the notice of that stays, unless the goal starts sooner
 SHOWN = 12  # s a goal's line stays: gone before the goal, 20 s in
 LAST_LOOK = 20  # s into the last goal's clip (45 s) the server is asked for one scored since
 SAME_GOAL = 30  # s ESPN may put a goal's time right by: no other is scored this soon after it
@@ -97,15 +98,19 @@ def start(event_id, back, server=None):
     mine = '%.3f' % time.time()
     kodi.set_property(STARTING, mine)
     before = xbmc.getInfoLabel('Player.FilenameAndPath')
-    kodi.notify(kodi.string(GETTING), kodi.string(LABEL), 10000)
     latest = [answer]
 
-    def cut():
-        latest[0] = ask(server, event_id, look=True) or latest[0]
+    def cut(fresh=True):
+        if fresh:
+            latest[0] = ask(server, event_id, look=True) or latest[0]
         first = next((g for g in latest[0]['goals'] if g.get('status') != 'failed'), None)
         return not first or first.get('status') == 'ready' or bool(latest[0].get('error')) \
             or kodi.get_property(STARTING) != mine
-    came = moments.wait(FIRST_WAIT, cut)
+    waited = not cut(fresh=False)
+    came = True
+    if waited:  # one cut already plays at once: nothing to say
+        kodi.notify(kodi.string(GETTING), kodi.string(LABEL), GETTING_SHOWN)
+        came = moments.wait(FIRST_WAIT, cut)
     if kodi.get_property(STARTING) != mine:
         return False  # asked for again since
     kodi.clear_property(STARTING)
@@ -119,6 +124,8 @@ def start(event_id, back, server=None):
         return False
     title = answer.get('title') or ''
     kodi.set_property(STATE, json.dumps({'event': str(event_id), 'server': server, 'title': title, 'goals': goals}))
+    if waited:
+        xbmc.executebuiltin('Dialog.Close(notification)')  # the goal's own line is next
     return highlights.play_clips(server, event_id, [{'event': event_id, 'title': title}],
                                  list(enumerate(goals, 1)), len(goals), back)
 

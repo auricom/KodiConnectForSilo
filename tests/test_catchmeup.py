@@ -88,7 +88,17 @@ def test_the_goals_wait_for_the_first_then_play(monkeypatch, kodi):
     assert [address for address, _ in kodi.queue.items] == [SERVER + goal(n)['url'] for n in (1, 2)]
     assert kodi.queue.items[1][1].tag.values['title'] == "Goal 2 of 2: 20' Later"
     assert kodi.played == [kodi.queue] and kodi.told == ['30342']
+    assert kodi.ran[0] == 'Dialog.Close(notification)'  # the notice goes as the goal's own line comes
     assert kodi.props[highlights.REEL_BACK] == str(WATCHED)
+
+
+def test_a_goal_cut_already_plays_without_a_notice(monkeypatch, kodi):
+    """The notice was still up when the goal's line came: two at once."""
+    asked = asks(monkeypatch, answer(goal(1), goal(2, 'cutting')))
+    assert catchmeup.start(EVENT, WATCHED, SERVER) is True
+    assert asked == [(EVENT, 0, False)]
+    assert kodi.played == [kodi.queue] and kodi.told == []
+    assert 'Dialog.Close(notification)' not in kodi.ran  # another's is left alone
 
 
 def test_a_match_on_a_channel_without_catch_up_goes_back_to_that_channel(monkeypatch, kodi):
