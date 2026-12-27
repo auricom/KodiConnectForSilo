@@ -3,6 +3,8 @@
 a programme (the banner's, the guide's, a TV page card's, or the one on now)
 opens it with only the actions that apply, the likeliest first:
 
+- a football match under way that has goals: Catch me up, while the playlist
+  server can cut them (catchmeup.py)
 - a football match that has kicked off, with catch-up: From kick-off,
   Second half, and Goals, which lists them in the panel (moments.py)
 - under way: Start over (fromstart.py), Watch live, and Watch in Multiview
@@ -35,7 +37,7 @@ ICONS = {'from_start': 'silo/start_over.png', 'live': 'silo/go_live.png', 'iplay
          'request': 'silo/menu_watchlist_add.png', 'request_details': 'silo/icon_info.png',
          'kick_off': 'silo/sports_hub.png', 'second_half': 'silo/menu_history.png', 'goals': 'silo/goal_net.png',
          'goal': 'silo/sports_hub.png', 'back': 'silo/arrow_left.png', 'multiview': 'silo/multiview.png',
-         'reel': 'silo/goal_net.png'}
+         'reel': 'silo/goal_net.png', 'catch_up': 'silo/goal_net.png'}
 LABELS = {'from_start': 30264, 'live': 30265, 'iplayer': 30266, 'catchup': 30267, 'remind': 30268,
           'unremind': 30269, 'remove_recent': 30168, 'resume': 30195, 'play': 30194, 'watched': 30205,
           'unwatched': 30206, 'remove_iplayer': 30263, 'episodes': 30276, 'dismiss': 30180,
@@ -43,7 +45,7 @@ LABELS = {'from_start': 30264, 'live': 30265, 'iplayer': 30266, 'catchup': 30267
           'silo_unwatched': 30206, 'not_interested': 30207, 'interested': 30208, 'play_resume': 30278,
           'play_start': 30279, 'more': 30280, 'request': 30219, 'request_details': 30220,
           'kick_off': 30304, 'second_half': 30305, 'goals': 30306, 'back': 30307, 'multiview': 30311,
-          'reel': 30315}
+          'reel': 30315, 'catch_up': 30341}
 IPLAYER_LOGO = 'silo/iplayer_logo.png'  # Skyline's
 
 
@@ -53,11 +55,14 @@ def moment_actions(found):
             + (['goals'] if found.get('goals') else []))
 
 
-def actions(when, archive, startable, bbc, reminded, recent, moments=None, multiview=False):
+def actions(when, archive, startable, bbc, reminded, recent, moments=None, multiview=False, catch_up=False):
     """The actions for a programme (when: past, now or future), likeliest
     first: a match's moments (moments: its moments.match_moments, when it
-    has catch-up) before the rest; multiview: the playlist server has it."""
+    has catch-up) before the rest, Catch me up first of all; multiview: the
+    playlist server has it."""
     found = moment_actions(moments) if moments and when != 'future' else []
+    if catch_up and when == 'now':
+        found = ['catch_up'] + found
     if when == 'now':
         found += (['from_start'] if startable else []) + ['live'] + (['multiview'] if multiview else [])
     elif when == 'past':
@@ -358,9 +363,13 @@ def open_for(name, start=None, recent='', now=None):
     found_moments, showing = moments.for_programme(channel, show, title, now) if when != 'future' else (None, None)
     simulcast = showing if showing and showing['channelid'] != channel['channelid'] else None
     startable = startable or (simulcast is not None and when == 'now')
+    from . import catchmeup
+    catch_up = catchmeup.offered(found_moments.get('event')) if when == 'now' and (found_moments or {}).get('goals') else 0
     found = actions(when, bool(channel.get('hasarchive')), startable, bbc, reminded, recent.isdigit(), found_moments,
-                    multiview=bool(kodi.get_property('mv.on')))
+                    multiview=bool(kodi.get_property('mv.on')), catch_up=bool(catch_up))
     label2s = moment_label2s(found_moments)
+    if catch_up:
+        label2s['catch_up'] = catchmeup.goals_text(catch_up)
     if 'from_start' in found or 'catchup' in found:
         label2s['from_start'] = label2s['catchup'] = kodi.clock(int(show['start']))
     today = time.localtime(now)[:3]
@@ -373,6 +382,7 @@ def open_for(name, start=None, recent='', now=None):
                                     'when': when,
                                     'broadcastid': show.get('broadcastid'), 'title': title, 'recent': recent,
                                     'keys': found, 'label2s': label2s, 'showing': showing, 'simulcast': bool(simulcast),
+                                    'back': catchmeup.back_channel(channel['channelid'], found_moments) if catch_up else '',
                                     'moments': moment_target(found_moments)})}
     publish(values, found, label2s=label2s)
     kodi.log('Options: %s on %s (%s): %s' % (title, name, when, ', '.join(found)))
@@ -463,7 +473,12 @@ def run(n):
         return run_request(key, target)
     from . import banner, fromstart  # a programme's actions (Live TV)
     showing = target.get('showing') or {}
-    if key == 'reel':
+    if key == 'catch_up':
+        # The goals so far, then live again on the channel being watched, wherever the goals came from.
+        from . import catchmeup
+        xbmc.executebuiltin('Dialog.Close(%d)' % banner.WINDOW)
+        catchmeup.start((target.get('moments') or {}).get('event') or '', target.get('back') or target['channelid'])
+    elif key == 'reel':
         # Goals in a row; once over, the channel live again if the match is on now.
         from . import highlights
         xbmc.executebuiltin('Dialog.Close(%d)' % banner.WINDOW)

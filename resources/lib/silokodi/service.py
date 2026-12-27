@@ -19,7 +19,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows
+from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows
 from .theme import ThemePlayer
 from . import api
 from .api import ApiError, SignedOut, SiloClient
@@ -128,6 +128,7 @@ RECENTS_REFRESH = 60  # seconds between builds while Recents shows ('5 min ago' 
 TV_RECENT_ROW = 1 + [key for key, _ in tvrows.ROWS].index(tvrows.RECENT_ROW)  # the TV page's Recent Channels
 TV_IPLAYER_ROW = 1 + [key for key, _ in tvrows.ROWS].index('iplayer_continue')  # its Continue Watching on iPlayer
 SWITCHED_FOR = 20  # seconds Skyline may wait for Kodi's banner after a Live TV start (onPlayBackStarted)
+REEL_LOOKS = 10  # looks, REEL_WAIT s apart, for a goal of Catch me up's still being cut
 GUIDE_LOGO_EVERY = 0.1  # seconds between looks at the guide's focused channel (watch_guide_logo)...
 GUIDE_LOGO_IDLE = 0.5  # ...and for the guide opening, while it's closed
 RESTART_EVERY = 60  # seconds between the guide's restart rows while it's open...
@@ -247,6 +248,7 @@ class Player(xbmc.Player):
             playing_file = self.getPlayingFile()
             self.service.cameras.av_started(playing_file)
             self.service.multiview.av_started(playing_file)
+            catchmeup.started(playing_file, self.service.later)
         except RuntimeError:
             pass
         session = self.service.playback.on_started()
@@ -280,8 +282,11 @@ class Player(xbmc.Player):
         self.service.cameras.stopped(failed=True)
         self.service.multiview.stopped(failed=True)
         self.service.recents_stopped()
-        kodi.clear_property(highlights.REEL_BACK)
-        self.reel_check(False)
+        if catchmeup.state():  # a goal that wouldn't play: the next, or live
+            self.reel_check(True)
+        else:
+            kodi.clear_property(highlights.REEL_BACK)
+            self.reel_check(False)
         self._ended()
 
     def reel_check(self, ended):
@@ -291,7 +296,7 @@ class Player(xbmc.Player):
         if kodi.get_property(highlights.REEL_BACK) or highlights.reel_queue() is not None:
             self.service.later(highlights.REEL_WAIT, self.reel_after, ended)
 
-    def reel_after(self, ended):
+    def reel_after(self, ended, looks=0):
         try:
             playing = self.getPlayingFile() if self.isPlaying() else ''
         except RuntimeError:
@@ -299,7 +304,11 @@ class Player(xbmc.Player):
         step = highlights.reel_next(ended, playing)
         if step == 'wait':
             return
+        if not playing and looks < REEL_LOOKS and catchmeup.loading():
+            self.service.later(highlights.REEL_WAIT, self.reel_after, ended, looks + 1)
+            return
         highlights.clear_reel(playing)
+        catchmeup.clear()
         back = kodi.get_property(highlights.REEL_BACK)
         kodi.clear_property(highlights.REEL_BACK)
         if back and step == 'live':

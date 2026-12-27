@@ -197,6 +197,10 @@ def run(argv):
         # Goals in a row: the match centre's button, or the options panel's Goals.
         from . import highlights
         return highlights.play_goals(params.get('event') or '', back=params.get('back') or '')
+    if mode == 'catch_up':
+        # A key in Skyline's window over Catch me up's goals: the next one, or live now.
+        from . import catchmeup
+        return catchmeup.press(params.get('do') or '')
     if mode == 'sports_hub':
         # The Sports Hub button in Skyline's Live TV overlay, or (full=1) the
         # TV page's Sports button: full screen with the next match (sportshub.py).

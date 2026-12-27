@@ -158,7 +158,6 @@ def play_clips(server, event_id, sets, numbered, count, back=''):
     """Play these of a match's count goals ([(its number, the goal)]) as Kodi's queue,
     the Sports windows closed."""
     import xbmc
-    import xbmcgui
     from .moments import SPORTS_WINDOWS
     match = next(s for s in sets if str(s.get('event')) == str(event_id)).get('title') or ''
     for window in SPORTS_WINDOWS:
@@ -166,16 +165,7 @@ def play_clips(server, event_id, sets, numbered, count, back=''):
     playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
     playlist.clear()
     for n, goal in numbered:
-        address = server + goal['url']
-        title = '%s: %s %s' % (kodi.string(GOAL_OF) % (n, count), goal.get('minute') or '', goal.get('text') or '')
-        item = xbmcgui.ListItem(title, offscreen=True)
-        item.setPath(address)
-        item.setMimeType('video/mp2t')
-        item.setContentLookup(False)
-        tag = item.getVideoInfoTag()
-        tag.setTitle(title)
-        tag.setPlot('%s  ·  %s' % (match, goal.get('score') or ''))
-        playlist.add(address, item)
+        playlist.add(*clip_item(server, match, n, count, goal))
     if back:
         kodi.set_property(REEL_BACK, str(back))
     else:
@@ -185,9 +175,25 @@ def play_clips(server, event_id, sets, numbered, count, back=''):
     return True
 
 
+def clip_item(server, match, n, count, goal):
+    """A goal's clip for Kodi's queue: (its address, its list item)."""
+    import xbmcgui
+    address = server + goal['url']
+    title = '%s: %s %s' % (kodi.string(GOAL_OF) % (n, count), goal.get('minute') or '', goal.get('text') or '')
+    item = xbmcgui.ListItem(title, offscreen=True)
+    item.setPath(address)
+    item.setMimeType('video/mp2t')
+    item.setContentLookup(False)
+    tag = item.getVideoInfoTag()
+    tag.setTitle(title)
+    tag.setPlot('%s  ·  %s' % (match, goal.get('score') or ''))
+    return address, item
+
+
 def is_goal(path):
-    """Whether Kodi plays one of the kept goals (its address)."""
-    return '/highlights/' in (path or '') and '-goal-' in (path or '')
+    """Whether Kodi plays one of the kept goals, or one of Catch me up's (its address)."""
+    from .catchmeup import is_clip
+    return '/highlights/' in (path or '') and '-goal-' in (path or '') or is_clip(path)
 
 
 def reel_queue():
