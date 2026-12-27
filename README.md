@@ -113,19 +113,19 @@ the same properties.
   UHD and English feeds first) and My teams (your teams' matches, and their next fixture from TheSportsDB
   before the guide lists it), as `silo.tv.<n>.<card>.<field>`; the last channel watched plays behind the page,
   following the card you rest on. A match yet to start can have a reminder.
-- **Recents** (Skyline's Recents page): three rows as `silo.recents.<n>.<card>.<field>`: Pick Up Where You Left
-  Off (catch-up programmes stopped part-way, while their channel keeps them, the BBC account's Continue watching on iPlayer and Kodi's
-  part-watched Silo titles: a show's newest episode only, none once a later one is watched; newest first),
-  Channels (the TV page's recent channels; one whose programmes in the guide are over leaves them until it's
-  watched again) and Places (Match centre, Sports and YouTube, as you open them; `tv.icon`, on a tile of the place's own colour, `tint`). A place's card previews what it holds, with a live line
-  under it: the Sports page's next match, a match centre's two badges and score (`place.kind`
-  `match`, `place.badge1`, `place.badge2`, `place.score`); YouTube's first Recommended video is its hero's
-  picture (`art.fanart`), its card staying on its tile. Each card carries
-  its hero's buttons: `recents.verb` (Resume, Watch or Open) for `tv.play`, `recents.start` (from the beginning)
-  and `recents.remove` (an iPlayer programme leaves the BBC account's Continue watching too). A Silo title's card
-  has Home's hero fields (`art.clearlogo`, `mpaa`, `badge1`-`3`, `dv`, the ratings and Home's `hero.detail`) and
-  the colour Home's card for the same title has (`tint`); the others' `hero.detail` says when they were last
-  watched or opened.
+- **Recents** (Skyline's Recents page): three rows as `silo.recents.<n>.<card>.<field>`: Pick Up Where You Left Off
+  (catch-up programmes stopped part-way, while their channel keeps them, the BBC account's Continue watching on
+  iPlayer and Kodi's part-watched Silo titles: a show's newest episode only, none once a later one is watched; newest
+  first), Channels (the TV page's recent channels; one whose programmes in the guide are over leaves them until it's
+  watched again) and Places (Match centre, Sports and YouTube, as you open them; `tv.icon`, on a tile of the place's
+  own colour, `tint`). A place's card previews what it holds, with a live line under it: the Sports page's next match,
+  a match centre's two badges and score (`place.kind` `match`, `place.badge1`, `place.badge2`, `place.score`);
+  YouTube's first Recommended video is its hero's picture (`art.fanart`), its card staying on its tile. Each card
+  carries its hero's buttons: `recents.verb` (Resume, Watch or Open) for `tv.play`, `recents.start` (from the
+  beginning) and `recents.remove` (an iPlayer programme leaves the BBC account's Continue watching too). A Silo
+  title's card has Home's hero fields (`art.clearlogo`, `mpaa`, `badge1`-`3`, `dv`, the ratings and Home's
+  `hero.detail`) and the colour Home's card for the same title has (`tint`); the others' `hero.detail` says when they
+  were last watched or opened.
 - **Keys:** with Skyline as the skin, the add-on installs keymaps in `userdata/keymaps`: Live TV's (OK the
   overlay, long OK the guide, Left recent channels, Right the mini guide), the player's (Back stops, or
   dismisses the pause screen), Home's (Menu and long OK open Silo's menu on every Skyline page) and the info
@@ -240,6 +240,16 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 `datetime.strptime` after its first use, so dates are parsed by hand.
 
 ## Changes
+
+### v0.78.3 (2026-12-27)
+- **Recent channels:** a channel with nothing on, whose programmes in the guide are over (one that is only listed
+  around its events), leaves the row by itself until it's watched again, as with Remove. Not the one playing, one the
+  guide never had, or any while the guide hasn't loaded. Menu on a recent channel with nothing on offers Watch live
+  and Remove; it said "Not in the guide".
+- **Recents:** a catch-up programme leaves Pick Up Where You Left Off once its channel no longer keeps it, by the
+  playlist's `catchup-days`; Resume then had nothing to play.
+- **Playback:** when Silo answers that a start can be repeated (it's briefly unavailable, or the session had
+  expired), it is asked once more before playback fails.
 
 ### v0.78.2 (2026-12-26)
 - **Match centre:** lineups are right before kick-off too. ESPN's positions then say only defender, midfielder or
