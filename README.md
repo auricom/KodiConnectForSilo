@@ -241,6 +241,9 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.79.0 (2026-12-27)
+- Fixes and internal changes.
+
 ### v0.78.3 (2026-12-27)
 - **Recent channels:** a channel with nothing on, whose programmes in the guide are over (one that is only listed
   around its events), leaves the row by itself until it's watched again, as with Remove. Not the one playing, one the
