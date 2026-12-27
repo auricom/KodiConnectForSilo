@@ -1766,15 +1766,16 @@ class Service(object):
         """What Live TV's other screens take from its playlist, which the TV
         page's rows also read (tvrows.gather): its UHD channels (tv.uhd: the
         guide's and the banner's UHD) and every channel's group (tvrows.GROUPS:
-        the overlay's Sports Hub button). Read alone, the playlist is a moment's
+        the overlay's Sports Hub button) and days of catch-up (tvrows.ARCHIVE_DAYS:
+        Recents'). Read alone, the playlist is a moment's
         work; nothing changes when it can't be read."""
         try:
             playlist, _ = tvrows.sources(kodi.addon_data_dir())
             text = tvrows.read(playlist).decode('utf-8', 'replace') if playlist else ''
-            groups = tvrows.all_groups(text)
-            if groups:
-                tvrows.GROUPS.clear()
-                tvrows.GROUPS.update(groups)
+            if tvrows.all_groups(text):
+                days = dict(tvrows.ARCHIVE_DAYS)
+                tvrows.keep_facts(text)
+                self.recents_due |= tvrows.ARCHIVE_DAYS != days  # its catch-up is what the channels still keep
                 uhd = tvrows.playlist_uhd(text)
                 if kodi.get_property('tv.uhd') != uhd:
                     kodi.set_property('tv.uhd', uhd)
@@ -1799,7 +1800,9 @@ class Service(object):
             started = time.time()
             reminded = tvrows.load_reminders()  # start -> reminder: matched by channel and teams too
             teams = tvrows.team_names(kodi.setting('tv_teams'))
+            days = dict(tvrows.ARCHIVE_DAYS)
             cards = tvrows.gather(teams, reminded)
+            self.recents_due |= tvrows.ARCHIVE_DAYS != days  # as publish_playlist_facts
             titles = cards.pop(tvrows.TITLES, {})
             try:
                 cards.update(iplayer.rows(teams, tvrows.mentions))
@@ -1917,7 +1920,8 @@ class Service(object):
             with self.cards_lock:
                 channel_list = recents.channel_cards(self.home_cards, TV_RECENT_ROW)
                 on_iplayer = recents.iplayer_cards(self.home_cards, data, played, TV_IPLAYER_ROW, now)
-            cards = recents.rows(data, silo, channel_list, now, on_iplayer, recents.live_values())
+            cards = recents.rows(data, silo, channel_list, now, on_iplayer, recents.live_values(),
+                                 tvrows.ARCHIVE_DAYS)
             tvrows.add_tints(cards, tvrows.TINTS)  # a programme's picture colour, as the TV page's cards
             recents.plain_tints(cards)
             props = {}

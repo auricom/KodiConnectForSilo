@@ -61,6 +61,7 @@ END_SHARE = 0.05
 BACK = 10  # seconds before where it stopped that Resume carries on from
 KEEP = 30  # plays kept, newest first
 CATCHUP_DAYS = 8  # days back a catch-up's picture can be from (moments.FORGET's)
+GONE_EARLY = 300  # seconds before a channel's catch-up drops a programme that its card goes
 GUIDE_KEEP = 600  # seconds a channel's guide is kept for finding what its catch-up shows
 PLACE_AFTER = 3  # seconds a place shows before it counts as opened
 HIGHLIGHT_FILE = re.compile(r'/highlights/([A-Za-z0-9._-]+)\.ts(?:$|[?#])')
@@ -138,6 +139,17 @@ def play_key(entry):
 def finished(entry):
     total = entry.get('total') or 0
     return bool(total) and total - (entry.get('position') or 0) <= max(END_LEFT, total * END_SHARE)
+
+
+def gone(entry, now, days=None):
+    """Whether a catch-up programme can't be played any more: its catch-up
+    opens at its start, which is further back than its channel keeps (days:
+    {channel name: days}, tvrows.ARCHIVE_DAYS; CATCHUP_DAYS for a channel the
+    playlist says nothing of)."""
+    if entry.get('kind') != 'catchup':
+        return False
+    keeps = (days or {}).get(entry.get('channel')) or CATCHUP_DAYS
+    return now - (entry.get('start') or 0) >= keeps * 86400 - GONE_EARLY
 
 
 def trim(data, keep=KEEP):
@@ -694,13 +706,13 @@ def plain_tints(cards):
                 card['tint'] = PLAIN_TINT
 
 
-def rows(data, silo, channels, now, iplayer=(), live=None):
+def rows(data, silo, channels, now, iplayer=(), live=None, days=None):
     """{row: [card]}: silo, [(when, card)] of Silo's part-watched titles
     (silo_card); channels, the Channels row's cards (channel_cards);
     iplayer, [(when, card)] (iplayer_cards); live, the places' live values
-    (live_values)."""
+    (live_values); days, the days of catch-up channels keep (gone)."""
     plays = [(entry.get('when') or 0, play_card(key, entry, now)) for key, entry in data['plays'].items()
-             if not finished(entry)]
+             if not finished(entry) and not gone(entry, now, days)]
     plays += list(silo) + list(iplayer)
     places = sorted(((place.get('when') or 0, name) for name, place in data['places'].items() if name in PLACE),
                     reverse=True)

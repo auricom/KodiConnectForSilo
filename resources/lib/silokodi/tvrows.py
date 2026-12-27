@@ -196,6 +196,19 @@ def all_groups(text):
     return groups
 
 
+def archive_days(text):
+    """{channel name: the days of catch-up it keeps} from an M3U playlist
+    (catchup-days), for the channels it says so of."""
+    days = {}
+    for line in text.splitlines():
+        if line.startswith('#EXTINF'):
+            match = re.search(r'catchup-days="(\d+)"', line)
+            name = line.rpartition(',')[2].strip()
+            if match and int(match.group(1)) and name:
+                days.setdefault(name, int(match.group(1)))
+    return days
+
+
 def playlist_groups(text):
     """{channel name: its group} from an M3U playlist (group-title); a channel
     the playlist server marks tvpage="no" (its IPTV_TV_PAGE_SKIP groups: in the
@@ -880,6 +893,18 @@ TITLES = 'titles'  # rows()' {group row: its title}, beside the rows' cards
 # Every channel's group (the TV page's leaves some out), from the last
 # gather: the service's Sports Hub button (sportshub.sporty) asks it.
 GROUPS = {}
+# The days of catch-up each channel keeps, as the playlist last said
+# (archive_days): Recents leaves out a programme older than its channel's.
+ARCHIVE_DAYS = {}
+
+
+def keep_facts(text):
+    """GROUPS and ARCHIVE_DAYS from the playlist just read, never empty in
+    between (the service's other threads read them)."""
+    for kept, found in ((GROUPS, all_groups(text)), (ARCHIVE_DAYS, archive_days(text))):
+        for name in [name for name in kept if name not in found]:
+            del kept[name]
+        kept.update(found)
 
 
 def saved_titles(path=None):
@@ -971,8 +996,7 @@ def gather(teams, reminded=(), now=None):
     if playlist and guide:
         text = read(playlist).decode('utf-8', 'replace')
         names, groups = playlist_names(text), playlist_groups(text)
-        GROUPS.clear()
-        GROUPS.update(all_groups(text))
+        keep_facts(text)
         kodi.set_property('tv.uhd', playlist_uhd(text))
         entries = programmes(read(guide), names, now, pictures, ended)
     from .sportsdb import CACHE as SPORTSDB_FILE  # the Sports page's club channels share it

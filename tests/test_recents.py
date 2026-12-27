@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Skyline's Recents page (recents.py): what plays and which places open,
 kept in the profile's recents.json, and the page's three rows."""
+import threading
 import time
 
 from resources.lib.silokodi import commands, highlights, kodi, moments, recents, service, sync, tvrows
@@ -388,6 +389,92 @@ def test_remove_through_the_service(monkeypatch, tmp_path):
     assert dismissed == [('episode', '77')] and 'episode:77' in recents.load(where)['hidden']
     assert svc.recents_remove('channel:12') == {'removed': 'channel:12'}
     assert forgotten == ['12'] and props == {'tv.refresh': '1'}
+
+
+def catch_up(start, channel='BBC One', **more):
+    return dict({'kind': 'catchup', 'channel_id': 12, 'channel': channel, 'title': 'Match of the Day', 'start': start,
+                 'end': start + 80 * 60, 'position': 45 * 60, 'total': 80 * 60, 'when': NOW - 600}, **more)
+
+
+def shown(plays, days):
+    data = {'plays': {recents.play_key(entry): entry for entry in plays}, 'places': {}, 'hidden': {}}
+    return [recents.play_key(entry) for entry in plays for card in recents.rows(data, [], [], NOW, days=days)['continue']
+            if card['tv.play'].endswith(recents.play_key(entry))]
+
+
+def test_catch_up_its_channel_no_longer_keeps_leaves_the_row():
+    hours = 3600
+    # Two days kept, measured from its start (where its catch-up opens): one that began
+    # before then is gone, though it ended after.
+    kept, going, began, old = (catch_up(NOW - int(h * hours)) for h in (47.5, 47.95, 48.5, 60))
+    assert shown([kept, going, began, old], {'BBC One': 2}) == [recents.play_key(kept)]
+    # each channel its own days
+    week = catch_up(NOW - 60 * hours, 'BBC Two', channel_id=13)
+    assert shown([old, week], {'BBC One': 2, 'BBC Two': 7}) == [recents.play_key(week)]
+    # none said (or not read yet): as long as a picture can be from
+    assert shown([old], {}) == shown([old], None) == [recents.play_key(old)]
+    assert shown([catch_up(NOW - recents.CATCHUP_DAYS * 86400)], {}) == []
+
+
+def test_kept_highlights_have_no_catch_up_to_run_out():
+    kept = {'kind': 'highlights', 'id': 'h1', 'title': 'x', 'channel': 'BBC One', 'aired': NOW - 90 * 86400,
+            'position': 600, 'total': 1800, 'when': NOW - 80 * 86400}
+    assert shown([kept], {'BBC One': 2}) == ['highlights:h1']
+
+
+def test_the_days_of_catch_up_a_playlist_gives():
+    text = ('#EXTM3U\n#EXTINF:-1 tvg-id="1" group-title="BBC" catchup="default" catchup-days="2",BBC One\nu\n'
+            '#EXTINF:-1 tvg-id="2" group-title="BBC" catchup-days="0",BBC Two\nu\n'
+            '#EXTINF:-1 tvg-id="3" group-title="News",News, Live\nu\n'
+            '#EXTINF:-1 group-title="ITV" catchup-days="7",ITV1\nu\n')
+    assert tvrows.archive_days(text) == {'BBC One': 2, 'ITV1': 7}
+    assert tvrows.archive_days('') == {}
+
+
+def test_recents_is_built_again_once_the_days_are_known(monkeypatch):
+    text = '#EXTM3U\n#EXTINF:-1 group-title="BBC" catchup-days="%d",BBC One\nu\n'
+    monkeypatch.setattr(tvrows, 'GROUPS', {'Old channel': 'Gone'})
+    monkeypatch.setattr(tvrows, 'ARCHIVE_DAYS', {'Old channel': 3})
+    monkeypatch.setattr(tvrows, 'sources', lambda folder: ('list.m3u', 'guide.xml'))
+    monkeypatch.setattr(kodi, 'addon_data_dir', lambda: '')
+    monkeypatch.setattr(kodi, 'get_property', lambda name: '')
+    monkeypatch.setattr(kodi, 'set_property', lambda name, value: None)
+    answer = [text % 2]
+    monkeypatch.setattr(tvrows, 'read', lambda location: answer[0].encode())
+    svc = service.Service.__new__(service.Service)
+    svc.publish_sport_flag = lambda: None
+    svc.publish_playlist_facts()
+    assert tvrows.ARCHIVE_DAYS == {'BBC One': 2} and tvrows.GROUPS == {'BBC One': 'BBC'} and svc.recents_due
+    svc.recents_due = False
+    svc.publish_playlist_facts()  # the same days
+    assert not svc.recents_due
+    svc.recents_due, answer[0] = True, text % 2
+    svc.publish_playlist_facts()  # something else asked for it: still due
+    assert svc.recents_due
+    svc.recents_due, answer[0] = False, ''
+    svc.publish_playlist_facts()  # the playlist couldn't be read: what was known stays
+    assert tvrows.ARCHIVE_DAYS == {'BBC One': 2} and not svc.recents_due
+
+    def gather(teams, reminded):  # the TV page's rows read it first
+        tvrows.keep_facts(text % days[0])
+        return {row: [] for row, _ in tvrows.ROWS}
+    days = [7]
+    monkeypatch.setattr(tvrows, 'gather', gather)
+    monkeypatch.setattr(tvrows, 'load_reminders', dict)
+    monkeypatch.setattr(tvrows, 'fill_reminders', lambda cards: None)
+    monkeypatch.setattr(tvrows, 'saved_titles', dict)
+    monkeypatch.setattr(service.iplayer, 'rows', lambda teams, mentions: {})
+    monkeypatch.setattr(kodi, 'setting', lambda name: '')
+    monkeypatch.setattr(kodi, 'log', lambda message: None)
+    svc.cards_lock, svc.home_cards = threading.Lock(), {}
+    svc.publish_values = lambda prefix, props: svc.home_cards.update(props) or 0
+    svc.publish_tv_cards()
+    svc.recents_due = False  # (its rows were new too)
+    svc.publish_tv_cards()  # the same rows and days
+    assert tvrows.ARCHIVE_DAYS == {'BBC One': 7} and not svc.recents_due
+    days[0] = 2
+    svc.publish_tv_cards()  # the same rows, other days
+    assert tvrows.ARCHIVE_DAYS == {'BBC One': 2} and svc.recents_due
 
 
 def test_opening_recents_builds_it_and_the_tv_pages_channels(monkeypatch):
