@@ -497,7 +497,7 @@ class Service(object):
                                         media_url=self.relay.media_url,
                                         ledger=os.path.join(kodi.profile_dir(), 'open_sessions.json'),
                                         restart=self.restart_playback, exists=kodi.file_exists,
-                                        notify=self.playback_notice)
+                                        notify=self.playback_notice, wait=self.monitor.waitForAbort)
         self.player = Player(self)
         # The add-on's switch, which Skyline's settings screen also switches (skinoptions).
         self.theme = ThemePlayer(lambda: kodi.setting_bool('theme_music'),

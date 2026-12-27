@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import copy
 import json
 import time
 
@@ -13,8 +14,9 @@ from silo_fakes import movie
 
 
 class Response(object):
-    def __init__(self, status, body=None, reason=''):
+    def __init__(self, status, body=None, reason='', headers=None):
         self.status_code = status
+        self.headers = headers or {}
         self._body = body
         self.content = b'' if body is None else json.dumps(body).encode()
         self.reason = reason
@@ -33,7 +35,7 @@ class Session(object):
         self.sent = []
 
     def request(self, method, url, json=None, params=None, headers=None, timeout=None):
-        self.sent.append((method, url, json, params, dict(headers or {})))
+        self.sent.append((method, url, copy.deepcopy(json), params, dict(headers or {})))
         for index, (want_method, suffix, response) in enumerate(self.answers):
             if want_method == method and url.split('?')[0].endswith(suffix):
                 del self.answers[index]
@@ -254,6 +256,85 @@ def test_start_retries_once_after_installation_changed(store):
         ('POST', '/api/v2/playback/start', Response(201, plan()))])
     mgr.start('movie-1')
     assert client.session.sent[-1][2]['installation_id'] == 'inst-1'
+
+
+# Silo's database away for a moment (silo-server #6711): nothing is kept of the start.
+AWAY = {'type': 'https://siloserver.org/docs/api/v2/problems/dependency_unavailable', 'status': 503,
+        'detail': 'Failed to persist the playback decision'}
+
+
+def starting(store, *answers, **changes):
+    """A manager whose starts get these answers, the seconds it waited, and its client."""
+    mgr, client = manager(store, [('GET', '/api/v2/catalog/items/movie-1', Response(200, movie())),
+                                  ('GET', '/api/v2/playback/capabilities', Response(200, CAPABILITY)),
+                                  ('GET', '/api/v2/playback/capabilities', Response(200, CAPABILITY))]
+                          + [('POST', '/api/v2/playback/start', answer) for answer in answers])
+    waited = []
+    mgr.wait = lambda seconds: waited.append(seconds) or changes.get('closing')
+    return mgr, waited, lambda: [s[2] for s in client.session.sent if s[1].endswith('/playback/start')]
+
+
+def test_a_start_silo_says_to_repeat_is_sent_again_unchanged(store):
+    mgr, waited, sent = starting(store, Response(503, AWAY, headers={'Retry-After': '5'}), Response(201, plan()))
+    assert mgr.start('movie-1')['url'].endswith('/api/v2/stream/s1?st=signed')
+    assert waited == [5]
+    assert len(sent()) == 2 and sent()[0] == sent()[1]  # the same attempt: Silo plays it once
+
+
+def test_a_start_is_repeated_once_only(store):
+    away = [Response(503, AWAY, headers={'Retry-After': '5'}) for _ in range(3)]
+    mgr, waited, sent = starting(store, *away)
+    with pytest.raises(ApiError) as raised:
+        mgr.start('movie-1')
+    assert raised.value.code == 'dependency_unavailable' and raised.value.retry_after == 5
+    assert waited == [5] and len(sent()) == 2
+
+
+@pytest.mark.parametrize('answer', [
+    Response(500, {'type': 'x/problems/internal_error'}, headers={'Retry-After': '5'}),
+    Response(503, None, 'Service Unavailable', headers={'Retry-After': '5'}),  # a proxy's own
+    Response(503, AWAY),  # no word on when
+    Response(503, AWAY, headers={'Retry-After': 'Sun, 27 Dec 2026 12:00:00 GMT'}),
+    Response(503, AWAY, headers={'Retry-After': '61'}),  # past what the plugin waits for
+], ids=['failed', 'proxy', 'no wait', 'date', 'too long'])
+def test_other_failures_are_told_at_once(store, answer):
+    mgr, waited, sent = starting(store, answer)
+    with pytest.raises(ApiError):
+        mgr.start('movie-1')
+    assert waited == [] and len(sent()) == 1
+
+
+def test_a_slow_failure_leaves_no_time_for_a_second_try(store, monkeypatch):
+    clock = iter([100.0, 100.0, 156.0])  # 56 s for the first answer, 5 to wait: 9 left
+    monkeypatch.setattr(playback.time, 'monotonic', lambda: next(clock))
+    mgr, waited, sent = starting(store, Response(503, AWAY, headers={'Retry-After': '5'}))
+    with pytest.raises(ApiError):
+        mgr.start('movie-1')
+    assert waited == [] and len(sent()) == 1
+
+
+def test_no_second_try_while_kodi_closes(store):
+    mgr, waited, sent = starting(store, Response(503, AWAY, headers={'Retry-After': '5'}), closing=True)
+    with pytest.raises(ApiError):
+        mgr.start('movie-1')
+    assert waited == [5] and len(sent()) == 1
+
+
+def test_a_first_try_saved_after_all_gets_a_new_attempt(store):
+    over = {'outcome': 'adaptation_unavailable', 'terminal': {'reason': 'session_expired', 'retryable': True}}
+    mgr, waited, sent = starting(store, Response(503, AWAY, headers={'Retry-After': '5'}), Response(201, over),
+                                 Response(201, plan()))
+    assert mgr.start('movie-1')['url'].endswith('/api/v2/stream/s1?st=signed')
+    ids = [body['playback_attempt_id'] for body in sent()]
+    assert ids[0] == ids[1] != ids[2]
+
+
+def test_an_attempt_that_stays_over_is_told(store):
+    over = {'outcome': 'adaptation_unavailable', 'terminal': {'reason': 'session_expired', 'message': 'It ended'}}
+    mgr, waited, sent = starting(store, Response(201, over), Response(201, over))
+    with pytest.raises(playback.PlaybackError, match='It ended'):
+        mgr.start('movie-1')
+    assert len(sent()) == 2
 
 
 def test_terminal_decision_explains_itself(store):

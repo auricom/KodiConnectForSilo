@@ -49,11 +49,12 @@ def unfold_episodes(episodes):
     return out
 
 class ApiError(Exception):
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, retry_after=None):
         Exception.__init__(self, message)
         self.status = status
         self.code = code
         self.message = message
+        self.retry_after = retry_after  # seconds after which Silo says to ask again, if it does
 
     def __str__(self):
         return 'HTTP %s %s: %s' % (self.status, self.code, self.message)
@@ -61,6 +62,15 @@ class ApiError(Exception):
 
 class SignedOut(ApiError):
     """The session is gone; someone has to sign in again."""
+
+
+def retry_after(response):
+    """The seconds in a response's Retry-After, as Silo sends it; None without
+    one (or with a date, which only a proxy would send)."""
+    try:
+        return max(0, int((getattr(response, 'headers', None) or {}).get('Retry-After')))
+    except (TypeError, ValueError):
+        return None
 
 
 def problem(response):
@@ -76,7 +86,7 @@ def problem(response):
     for error in body.get('errors') or []:
         if isinstance(error, dict) and error.get('detail'):
             message += ' (%s: %s)' % (error.get('location', ''), error['detail'])
-    return ApiError(response.status_code, code, message)
+    return ApiError(response.status_code, code, message, retry_after(response))
 
 
 def normalize_server_url(url):
@@ -457,8 +467,8 @@ class SiloClient(object):
     def playback_capabilities(self):
         return self.get('/playback/capabilities')
 
-    def playback_start(self, body):
-        return self.post('/playback/start', body, timeout=60)
+    def playback_start(self, body, timeout=60):
+        return self.post('/playback/start', body, timeout=timeout)
 
     def playback_progress(self, session_id, body):
         # Called from Kodi's main loop: keep it short.

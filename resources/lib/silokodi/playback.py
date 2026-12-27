@@ -23,6 +23,12 @@ PROTOCOL = 3
 HLS_DELIVERIES = ('server_remux_hls', 'server_transcode_hls')
 PLAYABLE_DELIVERIES = ('original_http',) + HLS_DELIVERIES
 PROGRESS_INTERVAL = 10
+# Silo's database away for a moment: it answers a start with this and
+# Retry-After, and nothing is kept of it, so the same start again plays.
+MOMENTARY = 'dependency_unavailable'
+START_TIMEOUT = 60  # seconds one start may take
+START_BUDGET = 70  # seconds for all the tries: the plugin waits 75 for the answer (ask_service)
+SECOND_TRY = 10  # seconds a second try needs, else it isn't made
 # Silo ends a session left paused past its timeout (silo-server #5180, 15
 # minutes by default). Saying the add-on handles that gets the end its own
 # code, so a resume can pick up again (PlaybackManager.on_tick).
@@ -334,7 +340,7 @@ class DirectSession(Session):
 
 class PlaybackManager(object):
     def __init__(self, client, version, settings, log=None, media_url=None, ledger=None, restart=None,
-                 exists=None, notify=None):
+                 exists=None, notify=None, wait=None):
         """settings: callable returning {'max_resolution', 'dynamic_range', 'quality',
         'resume_back', 'direct_paths', 'direct_folders'}.
         media_url: maps a Silo media URL to the address Kodi should open.
@@ -344,7 +350,9 @@ class PlaybackManager(object):
         from position, after Silo ended its session for a long pause.
         exists: whether Kodi can open a path (direct paths; none: it can't).
         notify: tells the viewer why a title streams although direct paths
-        are on, called with NO_FILE_PATH once a run."""
+        are on, called with NO_FILE_PATH once a run.
+        wait: sleeps that many seconds; true if Kodi is closing."""
+        self.wait = wait or time.sleep
         self.exists = exists or (lambda path: False)
         self.notify = notify or (lambda why: None)
         self.told = set()  # the notify reasons given this run
@@ -379,6 +387,29 @@ class PlaybackManager(object):
                 raise PlaybackError('This Silo server does not offer playback protocol 3.')
             self._capability = capability
         return self._capability
+
+    def _ask_to_start(self, body, begun):
+        """Silo's answer to a start, asked a second time when Silo says its
+        trouble is a passing one: the same body, after the wait it names.
+        begun: when (monotonic) the title's start began."""
+        def left():
+            return START_BUDGET - (time.monotonic() - begun)
+
+        def ask():
+            return self.client.playback_start(body, timeout=min(START_TIMEOUT, max(SECOND_TRY, left())))
+
+        try:
+            return ask()
+        except ApiError as error:
+            pause = error.retry_after
+            if error.status != 503 or error.code != MOMENTARY or pause is None:
+                raise
+            if left() - pause < SECOND_TRY:
+                raise
+            self.log('Silo could not start this for a moment (%s); asking again in %d s' % (error.message, pause))
+            if self.wait(pause):
+                raise  # Kodi is closing
+        return ask()
 
     def start(self, content_id, resume=False):
         """Start a Silo session; returns what Kodi needs to play it. With
@@ -422,16 +453,21 @@ class PlaybackManager(object):
             body['audio_track_index'] = version['effective_audio_track_index']
         if resume_to is not None:
             body['start_position'] = resume_to
-        decision = None
+        decision, begun = None, time.monotonic()
         for attempt in (1, 2):
             body['installation_id'] = self.capability(refresh=attempt == 2)['installation_id']
             try:
-                decision = self.client.playback_start(body)
-                break
+                decision = self._ask_to_start(body, begun)
             except ApiError as error:
                 # The server was reinstalled or restored; learn its new identity once.
                 if error.code != 'installation_changed' or attempt == 2:
                     raise
+                continue
+            # A second try whose first had been saved after all is answered
+            # with that one, already over: only a new attempt plays.
+            if (decision.get('terminal') or {}).get('reason') != 'session_expired' or attempt == 2:
+                break
+            body['playback_attempt_id'] = str(uuid.uuid4())
         if decision.get('outcome') != 'playable':
             terminal = decision.get('terminal') or {}
             raise PlaybackError(terminal.get('message') or terminal.get('reason') or 'Silo found no way to play this.')
