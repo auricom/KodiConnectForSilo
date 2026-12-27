@@ -315,6 +315,21 @@ def note(when, startable, bbc, showing=None, channel_name=''):
     return kodi.string(30271) if showing else ''
 
 
+def open_empty(channel, recent):
+    """The panel for a Recent Channels card with nothing on in the guide (a
+    match's channel after it): Watch live, and Remove."""
+    import xbmc
+    name = channel.get('label') or ''
+    found = actions('now', False, False, False, False, True)
+    publish({'channel': name, 'title': name, 'plot': '', 'picture': '', 'logo': channel.get('icon') or '', 'times': '',
+             'live': '', 'note': '',
+             'target': json.dumps({'channel': name, 'channelid': channel['channelid'], 'title': name, 'when': 'now',
+                                   'recent': recent, 'keys': found})}, found)
+    kodi.log('Options: %s (nothing in the guide now): %s' % (name, ', '.join(found)))
+    xbmc.executebuiltin('ActivateWindow(%d)' % WINDOW)
+    return True
+
+
 def open_for(name, start=None, recent='', now=None):
     """Open the panel for the channel's programme (start: when it started;
     None: the one on now). Whether it opened."""
@@ -324,6 +339,8 @@ def open_for(name, start=None, recent='', now=None):
     now = now or time.time()
     channel = banner.shown_channel(name)
     show = fromstart.programme(banner.broadcasts(channel, now), start, now) if channel else None
+    if channel and not show and start is None and recent.isdigit():
+        return open_empty(channel, recent)
     if not show:
         kodi.notify('Not in the guide')
         return False

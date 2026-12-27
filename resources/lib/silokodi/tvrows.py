@@ -867,7 +867,8 @@ def rows(channel_list, entries, teams, now, reminded=(), pictures=None, known=()
         seen.add(fixture['title'])
         team_cards.append((fixture['start'], fixture_card(fixture, team, now, reminded, unknown)))
     team_cards = share_pictures([card for _, card in sorted(team_cards, key=lambda pair: pair[0])])
-    # Removed from Recent channels (long press: plugin's forget_channel) until watched again.
+    # Removed from Recent channels (long press: plugin's forget_channel; or off the
+    # guide: channels.leave_off_guide) until watched again.
     removed = removed or {}
     def kept(channel):  # Kodi's own time can be a date string (no database read): then never removed
         when, gone = channel.get('lastplayed'), removed.get(str(channel.get('channelid')))
@@ -983,6 +984,7 @@ def gather(teams, reminded=(), now=None):
     if not channel_list:
         return {row: [] for row, _ in ROWS}
     from . import channels as channel_store
+    playing = None
     try:
         playing = playing_channel()
         times = with_playing({c.get('channelid'): c.get('lastplayed') or 0 for c in channel_list}, playing,
@@ -1001,9 +1003,10 @@ def gather(teams, reminded=(), now=None):
         entries = programmes(read(guide), names, now, pictures, ended)
     from .sportsdb import CACHE as SPORTSDB_FILE  # the Sports page's club channels share it
     known, fixtures, leagues = sports(teams, now, os.path.join(kodi.profile_dir(), SPORTSDB_FILE))
-    from . import channels
+    removed = channel_store.leave_off_guide(
+        channel_list, {c.get('channelid'): c.get('lastplayed') for c in channel_list}, playing, now.timestamp())
     cards = rows(channel_list, entries, teams, now, reminded, pictures, known, fixtures, kodi.string(30228), leagues,
-                 groups, ended, channels.load_removed())
+                 groups, ended, removed)
     add_tints(cards, picture_tints(playlist))
     return cards
 

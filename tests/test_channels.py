@@ -150,3 +150,79 @@ def test_the_mini_guide_cards_start_on_the_playing_channel():
     me = cards[2]
     assert me['quality'] == 'UHD' and me['live'] == '1' and me['progress'] == '53'
     assert me['next'] == 'Total Football' and me['started'] and me['next_time'] and me['channelid'] == '1'
+
+
+NOW = 1_790_000_000
+HOUR = 3600
+
+
+def _guide(monkeypatch, tmp_path, programmes):
+    """Kodi's guide: {channel id: [(start, end)]}; the ids asked for."""
+    import time
+    asked = []
+    stamp = lambda moment: time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(moment))
+
+    def jsonrpc(method, **params):
+        assert method == 'PVR.GetBroadcasts'
+        asked.append(params['channelid'])
+        return {'broadcasts': [{'title': 'x', 'starttime': stamp(start), 'endtime': stamp(end)}
+                               for start, end in programmes.get(params['channelid'], [])]}
+    monkeypatch.setattr(channels.kodi, 'jsonrpc', jsonrpc)
+    monkeypatch.setattr(channels.kodi, 'profile_dir', lambda: str(tmp_path))
+    monkeypatch.setattr(channels.kodi, 'log', lambda message: None)
+    return asked
+
+
+def _listed(*empty):
+    """Ten channels, those in empty with nothing on."""
+    return [dict({'channelid': n, 'label': 'Channel %d' % n}, **({} if n in empty else {'broadcastnow': {'title': 'On'}}))
+            for n in range(1, 11)]
+
+
+def test_a_channel_off_the_guide_leaves_the_recent_ones_until_watched_again(monkeypatch, tmp_path):
+    over = [(NOW - 14 * HOUR, NOW - 2 * HOUR), (NOW - 2 * HOUR, NOW)]  # a lead-in, then its match: just over
+    asked = _guide(monkeypatch, tmp_path, {3: over, 4: over + [(NOW + 5 * HOUR, NOW + 7 * HOUR)], 6: over})
+    found, watched = _listed(3, 4, 5, 6), {1: NOW - 900, 3: NOW - 600, 4: NOW - 700, 5: NOW - 800, 6: 0}
+    removed = channels.leave_off_guide(found, watched, now=NOW)
+    # 4 has a match later, 5 never had a guide, 6 wasn't watched
+    assert removed == {'3': NOW - 600} == channels.load_removed() and asked == [3, 4, 5]
+    assert [c['channelid'] for c in channels.recent(found, watched, removed=removed)] == [4, 5, 1]
+    channels.leave_off_guide(found, watched, now=NOW + 60)
+    assert asked[3:] == [4, 5]  # removed already: not asked about again
+    # On again without being watched: still out, as after Remove; watched: back.
+    assert 3 not in [c['channelid'] for c in channels.recent(_listed(), watched, removed=channels.load_removed())]
+    watched[3] = NOW + 9 * HOUR
+    assert channels.recent(_listed(), watched, removed=channels.load_removed())[0]['channelid'] == 3
+
+
+def test_the_channel_playing_stays_past_its_programmes_end(monkeypatch, tmp_path):
+    asked = _guide(monkeypatch, tmp_path, {3: [(NOW - 2 * HOUR, NOW - 60)]})
+    assert channels.leave_off_guide(_listed(3), {3: NOW}, playing=3, now=NOW) == {} and asked == []
+    assert channels.leave_off_guide(_listed(3), {3: NOW}, now=NOW + 60) == {'3': NOW}
+
+
+def test_a_guide_that_hasnt_loaded_removes_nothing(monkeypatch, tmp_path):
+    over = {n: [(NOW - 2 * HOUR, NOW - HOUR)] for n in range(1, 11)}
+    asked = _guide(monkeypatch, tmp_path, over)
+    watched = {n: NOW - n for n in range(1, 11)}
+    assert channels.leave_off_guide(_listed(*range(1, 11)), watched, now=NOW) == {}
+    assert channels.leave_off_guide(_listed(*range(1, 6)), watched, now=NOW) == {}  # half of them
+    assert channels.leave_off_guide([], {}, now=NOW) == {} and asked == []
+    # Kodi's own times (its database couldn't be read) are dates: nothing to compare
+    assert channels.leave_off_guide(_listed(3), {3: '2026-12-27 10:00:00'}, now=NOW) == {} and asked == []
+    assert not (tmp_path / channels.REMOVED_FILE).exists()
+
+
+def test_the_overlays_recent_channels_leave_it_out_too(monkeypatch, tmp_path):
+    from resources.lib.silokodi import plugin
+    _guide(monkeypatch, tmp_path, {3: [(NOW - 2 * HOUR, NOW - HOUR)]})
+    monkeypatch.setattr(plugin, 'tv_channels', lambda: _listed(3))
+    monkeypatch.setattr(plugin, 'playing_channel', lambda: 2)
+    monkeypatch.setattr(channels, 'last_watched', lambda: {1: 1000, 2: 4000, 3: 3000})
+    monkeypatch.setattr(plugin, 'channel_item', lambda base, channel: channel['channelid'])
+    shown = []
+    monkeypatch.setattr(plugin.xbmcplugin, 'addDirectoryItem', lambda handle, url, item, isFolder: shown.append(item),
+                        raising=False)
+    monkeypatch.setattr(plugin.xbmcplugin, 'endOfDirectory', lambda handle, cacheToDisc: None, raising=False)
+    plugin.recent_channels('plugin://x', 1)
+    assert shown == [1]

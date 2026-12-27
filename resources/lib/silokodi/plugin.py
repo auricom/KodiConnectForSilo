@@ -472,8 +472,10 @@ def channel_item(base, channel):
 
 def recent_channels(base, handle):
     """Live TV's recently watched channels for a Silo-style skin's row, as
-    TiviMate's: newest first, not the playing one, none the viewer removed."""
-    for channel in channels.recent(tv_channels(), channels.last_watched(), playing_channel(), channels.load_removed()):
+    TiviMate's: newest first, not the playing one, none the viewer removed
+    or that has gone off the guide."""
+    found, watched, playing = tv_channels(), channels.last_watched(), playing_channel()
+    for channel in channels.recent(found, watched, playing, channels.leave_off_guide(found, watched, playing)):
         xbmcplugin.addDirectoryItem(handle, '%s?mode=play_channel&id=%d' % (base, channel['channelid']),
                                     channel_item(base, channel), isFolder=False)
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)

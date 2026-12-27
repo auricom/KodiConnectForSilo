@@ -437,6 +437,33 @@ def test_menu_on_a_match_on_a_channel_without_catch_up(monkeypatch):
     assert target['showing'] == showing and target['simulcast'] and len(target['moments']['goals']) == 3
 
 
+def test_menu_on_a_recent_channel_with_nothing_on(monkeypatch):
+    from resources.lib.silokodi import banner, channels
+    match = dict(channel(7, 'Match 1', archive=False), icon='match.png')
+    over = [{'start': PROGRAMME, 'end': PROGRAMME + 3 * 3600, 'title': 'Leeds v Coventry', 'broadcastid': 5}]
+    monkeypatch.setattr(banner, 'shown_channel', lambda name: match if name == 'Match 1' else None)
+    monkeypatch.setattr(banner, 'broadcasts', lambda ch, now=None: over)
+    props, ran, told, forgot = {'opt.times': 'the last panel'}, [], [], []
+    monkeypatch.setattr(options.kodi, 'set_property', props.__setitem__)
+    monkeypatch.setattr(options.kodi, 'get_property', lambda name: props.get(name, ''))
+    monkeypatch.setattr(options.kodi, 'string', str)
+    monkeypatch.setattr(options.kodi, 'notify', told.append)
+    monkeypatch.setattr(options.kodi, 'log', lambda message: None)
+    monkeypatch.setattr(xbmc, 'executebuiltin', ran.append, raising=False)
+    monkeypatch.setattr(options, 'home_tint', lambda: '')
+    after = PROGRAMME + 5 * 3600
+    assert options.open_for('Match 1', recent='7', now=after) and not told
+    assert ran == ['ActivateWindow(%d)' % options.WINDOW]
+    assert [props['opt.%d.key' % n] for n in (1, 2)] == ['live', 'remove_recent'] and not props.get('opt.3.key')
+    assert (props['opt.title'], props['opt.times'], props['opt.live']) == ('Match 1', '', '')
+    monkeypatch.setattr(channels, 'forget', forgot.append)
+    options.run('2')  # Remove
+    assert forgot == ['7'] and props['tv.refresh'] == '1'
+    # Not a Recent Channels card, or a channel Kodi doesn't have: as before.
+    assert not options.open_for('Match 1', now=after) and not options.open_for('Gone', recent='8', now=after)
+    assert told == ['Not in the guide'] * 2
+
+
 def test_a_catch_up_is_seeked_from_its_start_not_kodis_first_answer(monkeypatch):
     # Until the stream's first timestamps Kodi says the catch-up's live end: on
     # 2026-12-19 a seek from it landed hours early and took a second seek.

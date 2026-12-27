@@ -139,6 +139,37 @@ def remove(channel_id, watched):
     fileio.write_json(removed_path(), removed)
 
 
+OFF_GUIDE_CHECKS = 12  # recent channels with nothing on whose guide is read, for one build of a row
+
+
+def leave_off_guide(found, watched, playing=None, now=None):
+    """The removed channels (load_removed), with the recent ones that have
+    gone off the guide: nothing is on, and what Kodi's guide has for them is
+    over (a match's own channel after it: Kodi drops it as it next reads the
+    playlist, up to an hour on). As with Remove, one stays out until it is
+    watched again. Not the one playing, nor a channel the guide never had;
+    and none while most channels have nothing on: the guide hasn't loaded,
+    or there isn't one."""
+    removed = load_removed()
+    if sum(1 for c in found if c.get('broadcastnow')) * 2 <= len(found):
+        return removed
+    now = now or time.time()
+
+    def seen(channel):  # Kodi's own time can be a date string (no database read): then never removed
+        when = watched.get(channel['channelid'])
+        return when if isinstance(when, (int, float)) else 0
+    empty = [c for c in found if not c.get('broadcastnow') and not c.get('hidden') and c['channelid'] != playing
+             and seen(c) > (removed.get(str(c['channelid'])) or 0)]
+    gone = []
+    for channel in sorted(empty, key=seen, reverse=True)[:OFF_GUIDE_CHECKS]:
+        shows = channel_broadcasts(channel)
+        if shows and max(show['end'] for show in shows) <= now:
+            removed[str(channel['channelid'])] = seen(channel)
+            gone.append(channel.get('label') or '')
+    if gone:
+        fileio.write_json(removed_path(), removed)
+        kodi.log('Recent channels: off the guide, removed: %s' % ', '.join(gone))
+    return removed
 
 
 def is_live(genre):
