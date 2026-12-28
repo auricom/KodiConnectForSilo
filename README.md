@@ -248,6 +248,12 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.84.0 (2026-12-28)
+- **YouTube opens without waiting:** with Skyline and the YouTube add-on, the first page of YouTube's TV screen is
+  fetched while you're on Home, and its first two rows' pictures saved, so it opens as quickly the first time as the
+  next (`youtubeahead.py`; setting *Load YouTube ahead of time*, on by default). Asked for again every ten minutes at
+  most, only while the remote is in use, nothing plays and YouTube was opened in the last two weeks.
+
 ### v0.83.0 (2026-12-28)
 - **Pictures ready before they're shown:** a sync stored only where each picture was, and Kodi fetched it as it was
   first drawn, so a page of new titles opened with blank posters and its logo came last. Kodi now saves every film's
