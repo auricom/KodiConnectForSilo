@@ -248,6 +248,13 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.85.0 (2026-12-28)
+- **Requests in one run:** the rows for Skyline's Requests page are your requests on the way, Silo's Discover rows, then
+  the requests you can watch, which always have a place however many rows the server has. The skin no longer needs a
+  second view for yours.
+- **Your teams in Catch Up:** a live match of one of your teams leads the TV page's Catch Up row for as long as it can
+  be played. By time alone, an evening of short programmes on the channels you watch pushed it off the row's end.
+
 ### v0.84.0 (2026-12-28)
 - **YouTube opens without waiting:** with Skyline and the YouTube add-on, the first page of YouTube's TV screen is
   fetched while you're on Home, and its first two rows' pictures saved, so it opens as quickly the first time as the
