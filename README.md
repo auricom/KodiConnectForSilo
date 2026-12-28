@@ -248,6 +248,12 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.85.1 (2026-12-28)
+- **Recents follows Silo's Continue Watching:** a film or episode removed from it in another of Silo's apps, or on
+  another Kodi, leaves Pick Up Where You Left Off too. Only this Kodi's own removals were left out, so it stayed there,
+  and Remove from Continue Watching refused as Silo no longer had it. Removing one that's already gone now takes it
+  off the page.
+
 ### v0.85.0 (2026-12-28)
 - **Requests in one run:** the rows for Skyline's Requests page are your requests on the way, Silo's Discover rows, then
   the requests you can watch, which always have a place however many rows the server has. The skin no longer needs a

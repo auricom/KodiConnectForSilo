@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.85.0" provider-name="im85288">
+<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.85.1" provider-name="im85288">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
     <import addon="script.module.requests" version="2.22.0"/>
@@ -37,7 +37,9 @@
       <icon>icon.png</icon>
     </assets>
     <reuselanguageinvoker>true</reuselanguageinvoker>
-    <news>0.85.0: On Skyline's Requests page your requests on the way come first, and those you can watch are always there, last. Your teams' matches lead the TV page's Catch Up row, so an evening of short programmes no longer pushes them off it.
+    <news>0.85.1: A title removed from Continue Watching in another of Silo's apps, or on another Kodi, leaves Skyline's Recents page too. It stayed there, and couldn't be removed from its menu.
+
+0.85.0: On Skyline's Requests page your requests on the way come first, and those you can watch are always there, last. Your teams' matches lead the TV page's Catch Up row, so an evening of short programmes no longer pushes them off it.
 
 0.84.0: With Skyline and the YouTube add-on, YouTube's screen opens without waiting for its first page, which is kept ready while you're on Home (setting: Load YouTube ahead of time). It's only fetched if you've opened YouTube in the last two weeks.
 
@@ -45,8 +47,6 @@
 
 0.82.0: Tells Up Next when the credits start in a film from a box set, so that it can offer the next film in the set. That needs an Up Next newer than 1.5.1; older ones ignore it.
 
-0.81.0: Skyline's Sports page has a Matches tab: every match of your team's league, a day at a time, with scores and scorers, or the kick-off and channel. While your team plays, the page takes the two clubs' colours. Badges that couldn't be seen on dark cards can be.
-
-0.80.0: Title logos lose the empty margin many logo files have, so Skyline shows them larger and in line with the text under them (needs Kodi's Pillow add-on, script.module.pil; without it they show as before).</news>
+0.81.0: Skyline's Sports page has a Matches tab: every match of your team's league, a day at a time, with scores and scorers, or the kick-off and channel. While your team plays, the page takes the two clubs' colours. Badges that couldn't be seen on dark cards can be.</news>
   </extension>
 </addon>
