@@ -4,6 +4,8 @@
 /art/<content_id>/<kind>   Kodi's art URLs point here. Silo's artwork URLs are
                            signed and change daily, so Kodi stores this stable
                            address and the relay fetches Silo's current one.
+                           /art/<content_id>/clearlogo-trimmed is the logo
+                           without its empty margins (logos.py).
 /play?id=..&resume=1       The plugin asks the service to start a Silo
                            session, because only the service holds the tokens.
 /command/<name>            The plugin's menu actions (sync now, sign-in done).
@@ -36,8 +38,8 @@ except ImportError:  # pragma: no cover
 import requests
 from urllib3.exceptions import HTTPError as Urllib3Error
 
-from . import quickstart
-from .mapping import RELAY_PORT as DEFAULT_PORT
+from . import logos, quickstart
+from .mapping import RELAY_PORT as DEFAULT_PORT, TRIMMED
 CHUNK = 64 * 1024
 NAME_MARK = '/~/'  # ends a media path with a name Kodi reads (a sidecar's language and flags)
 MEDIA_CHUNK = 1024 * 1024
@@ -131,11 +133,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def art(self, relay, content_id, kind, head):
-        response = relay.fetch_art(content_id, kind)
+        trim = kind.endswith(TRIMMED)
+        response = relay.fetch_art(content_id, kind[:-len(TRIMMED)] if trim else kind)
         if response is None:
             self.send_error(404)
             return
         try:
+            # HEAD (Kodi asking whether a cached image has changed) is answered for Silo's own
+            # file: that changes when the logo does, and it needn't be cut to tell.
+            if trim and not head:
+                data = response.content
+                cut = logos.trimmed(data)
+                return self.image(cut or data, 'image/png' if cut else response.headers.get('Content-Type', 'image/png'))
             self.send_response(200)
             self.send_header('Content-Type', response.headers.get('Content-Type', 'image/jpeg'))
             if response.headers.get('Content-Length'):
@@ -152,6 +161,13 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             response.close()
 
+    def image(self, data, content_type):
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'max-age=86400')
+        self.end_headers()
+        self.wfile.write(data)
 
     def media(self, relay, parts, head):
         path = parts.path[len('/media'):].split(NAME_MARK)[0]

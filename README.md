@@ -53,7 +53,8 @@ Install it from the **im85288 Kodi add-ons** repository, so Kodi keeps it up to 
 4. **Add-ons -> Install from repository -> im85288 Kodi add-ons -> Video add-ons -> KodiConnectForSilo**.
 
 Kodi installs `script.module.requests` and `script.module.websocket` from its official repository.
-`inputstream.adaptive` is optional and used for converted (HLS) streams when present. The same repository
+`inputstream.adaptive` is optional and used for converted (HLS) streams when present; so is
+`script.module.pil`, which cuts the empty margins off logos for Skyline's Home. The same repository
 has the [Skyline](https://github.com/im85288/Skyline) skin (**Look and feel -> Skin**).
 
 Then open **Add-ons -> Video add-ons -> KodiConnectForSilo -> Sign in to Silo**.

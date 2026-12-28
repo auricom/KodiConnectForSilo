@@ -2,3 +2,4 @@ pytest
 pyflakes
 requests
 websocket-client
+pillow

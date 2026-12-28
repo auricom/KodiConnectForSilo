@@ -82,6 +82,24 @@ def art_url(port, content_id, kind):
     return 'http://127.0.0.1:%d/art/%s/%s' % (port, quote(content_id, safe=''), kind)
 
 
+# Added to a logo's local address: the relay cuts away its empty margins (logos.py).
+TRIMMED = '-trimmed'
+LOGO_ADDRESS = re.compile(r'http://127\.0\.0\.1:\d+/art/[^/?]+/clearlogo$')
+
+
+def art_urls(port, content_id, kind):
+    """Every local address Kodi may have cached an image under."""
+    url = art_url(port, content_id, kind)
+    return [url, url + TRIMMED] if kind == 'clearlogo' else [url]
+
+
+def trimmed_logo(address):
+    """The address of a title's logo without its empty margins: Silo's
+    through the relay; any other address as it is."""
+    plain = art_text(address)
+    return plain + TRIMMED if LOGO_ADDRESS.match(plain) else address
+
+
 def unsigned(value):
     """A Silo URL without its signature (which changes daily)."""
     return value.split('?', 1)[0] if isinstance(value, str) else value

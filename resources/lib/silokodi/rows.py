@@ -118,7 +118,7 @@ def card(kind, details, show=None, tint='', landscape=''):
         # An episode's own picture, for a skin that offers it instead of its show's (Skyline's SkylineEpisodeStills).
         'art.still': (art.get('thumb') or '') if episode else '',
         'art.fanart': art.get('fanart') or art.get('tvshow.fanart') or art.get('landscape') or '',
-        'art.clearlogo': logo,
+        'art.clearlogo': mapping.trimmed_logo(logo),
     }
 
 

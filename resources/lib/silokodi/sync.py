@@ -900,7 +900,7 @@ class Syncer(object):
         """Save an item's Silo art; a changed image's local address goes in
         art_changed, for the service to drop from Kodi's texture cache."""
         for kind in self.db.set_art(key, urls):
-            self.art_changed.add(mapping.art_url(self.port, key, kind))
+            self.art_changed.update(mapping.art_urls(self.port, key, kind))
 
     def _fetch_show(self, card):
         series_id = card['content_id']
