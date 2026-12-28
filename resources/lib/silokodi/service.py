@@ -19,7 +19,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows
+from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from . import api
 from .api import ApiError, SignedOut, SiloClient
@@ -516,6 +516,7 @@ class Service(object):
         # Titles' pictures saved before they're first shown (pictures.py).
         self.pictures = pictures.Pictures(self.db, self.port, self.monitor,
                                           lambda: self.store.signed_in and self.db.meta('first_sync_done'))
+        self.youtube = youtubeahead.YouTubeAhead(self.monitor)  # its TV screen loaded before it's opened
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a
         # queue of syncs. (priority, sequence, task); None stops the worker.
@@ -648,7 +649,8 @@ class Service(object):
         custom.daemon = True
         custom.start()
         for target, name in ((self.cameras.watch, 'silokodi-cameras'), (self.cameras.watch_rings, 'silokodi-doorbell'),
-                             (self.multiview.watch, 'silokodi-multiview'), (self.pictures.watch, 'silokodi-pictures')):
+                             (self.multiview.watch, 'silokodi-multiview'), (self.pictures.watch, 'silokodi-pictures'),
+                             (self.youtube.watch, 'silokodi-youtube')):
             thread = threading.Thread(target=target, name=name)
             thread.daemon = True
             thread.start()

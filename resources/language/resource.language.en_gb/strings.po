@@ -925,3 +925,11 @@ msgstr ""
 msgctxt "#30350"
 msgid "Saves the posters, backgrounds and logos of your films and shows on this device before you first open them, so pages don't start with blank posters. New titles' are saved as they arrive, the rest while nothing is playing and the remote is resting. A large library can take an hour the first time, and up to 2 GB with 4K menus; it stops while less than 2 GB is free."
 msgstr ""
+
+msgctxt "#30351"
+msgid "Load YouTube ahead of time"
+msgstr ""
+
+msgctxt "#30352"
+msgid "With the Skyline skin and the YouTube add-on: keeps YouTube's first page ready while you're on Home, so its TV screen opens without waiting. YouTube is asked for it every ten minutes at most, only while the remote is in use, nothing is playing and you've opened YouTube in the last two weeks."
+msgstr ""

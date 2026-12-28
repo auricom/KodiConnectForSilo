@@ -200,6 +200,11 @@
           <default>true</default>
           <control type="toggle"/>
         </setting>
+        <setting id="youtube_ahead" type="boolean" label="30351" help="30352">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
         <setting id="tv_teams" type="string" label="30221" help="30222">
           <level>0</level>
           <default/>

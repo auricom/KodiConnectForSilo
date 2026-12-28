@@ -178,6 +178,9 @@ pair holds.
 - **Sync -> Choose libraries** limits which Silo libraries are synced.
 - **Sync -> Save pictures ahead of time** (on by default): films' and shows' posters, logos and backgrounds, while
   nothing plays.
+- **Playback -> Load YouTube ahead of time** (on by default; with Skyline and the YouTube add-on): its first page is
+  kept ready while you're on Home, so its TV screen opens without waiting. Only while the remote is in use, nothing
+  plays and YouTube was opened in the last two weeks.
 - **Sync -> Rewrite every item** re-fetches every title (use after changing the relay port).
 - **Sync -> Remove all Silo items** removes everything this add-on wrote to the Kodi library.
 
