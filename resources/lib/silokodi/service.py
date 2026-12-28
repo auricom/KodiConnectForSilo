@@ -550,6 +550,7 @@ class Service(object):
         self.display_checked = False  # asked (or no need to) what the TV shows: ask_about_display
         self.published_signed_in = None
         self.home_rows = []  # the profile's Silo home rows, as last published
+        self.watching = {}  # Silo's Continue Watching rows' titles, by row id (note_watching)
         self.ranked = set()  # ids of Home rows drawn as a Top 10 (rows.ranked_rows)
         self.details = DetailsCache()  # library details for rows, until they change
         self.home_cards = {}  # every page's rows as published properties (rows.py)
@@ -1380,7 +1381,8 @@ class Service(object):
     def dismiss(self, kind, dbid):
         """Remove a library title's card from Silo's Continue Watching / Next
         Up, as Silo's apps do: a part-watched card by its progress stamp,
-        an unstarted next episode by its series. Home's rows then refresh."""
+        an unstarted next episode by its series. Home's rows then refresh. One
+        Silo's rows no longer have (removed in another app) only leaves Kodi's."""
         row = self.db.by_kodi(kind, int(dbid)) if dbid.isdigit() else None
         if not row:
             return {'error': 'Not a Silo title'}
@@ -1396,11 +1398,37 @@ class Service(object):
                 else:
                     surface, body = 'next_up', {'series_id': card.get('series_id') or card['content_id']}
                 self.client.dismiss_home_item(surface, card['content_id'], body)
-                self.enqueue('homecards')
-                recents.hide(kind, dbid)  # Recents' Pick Up Where You Left Off too
-                self.recents_due = True
-                return {'dismissed': card['content_id']}
-        return {'error': 'Not in Continue Watching'}
+                return self.dismissed(kind, dbid, card['content_id'])
+        return self.dismissed(kind, dbid, row['content_id'])
+
+    def dismissed(self, kind, dbid, content_id):
+        self.enqueue('homecards')
+        recents.hide(kind, dbid)  # Recents' Pick Up Where You Left Off too
+        self.recents_due = True
+        return {'dismissed': content_id}
+
+    def note_watching(self, section, page, items, asked):
+        """Keep what Silo's Continue Watching holds, for Recents to leave out
+        what was removed from it elsewhere (recents.still_watching): each such
+        row of the profile's home, as asked for at asked."""
+        row = next((r for r in self.home_rows if str(r.get('id')) == str(section)), None) or {}
+        if (page.get('section_type') or row.get('section_type')) != 'continue_watching':
+            return
+        titles = {(item['type'], item['kodi_id']) for item in items}
+        # The part-watched ones, newest first, are what the row's limit counts.
+        started = sum(1 for card in page.get('items') or [] if card.get('progress_updated_at'))
+        before = self.watching.get(str(section))
+        self.watching[str(section)] = {'asked': asked, 'titles': titles,
+                                       'full': started >= (row.get('item_limit') or 20)}
+        if not before or before['titles'] != titles:
+            self.recents_due = True
+
+    def watching_now(self):
+        """note_watching's rows as one, for recents.still_watching; None without any."""
+        shown = {str(row.get('id')) for row in self.home_rows}
+        rows = [row for section, row in list(self.watching.items()) if section in shown]
+        return {'asked': min(row['asked'] for row in rows), 'titles': set().union(*(row['titles'] for row in rows)),
+                'full': any(row['full'] for row in rows)} if rows else None
 
     def home_sections(self):
         """The profile's Silo home rows, in Silo's order."""
@@ -1517,6 +1545,7 @@ class Service(object):
             self.row_timing.silo = time.time() - started
 
     def _widget_items(self, section, library_id=None):
+        asked = time.time()
         if library_id:
             page = self.client.get('/library/%s/sections/%s/items' % (library_id, section))
         else:
@@ -1531,7 +1560,10 @@ class Service(object):
         # and Silo sends the current one with its items.
         if page.get('title'):
             self.row_titles[(library_id or None, str(section))] = page['title']
-        return home_row_items(page, section, self.db)
+        items = home_row_items(page, section, self.db)
+        if not library_id:
+            self.note_watching(section, page, items, asked)
+        return items
 
     def with_details(self, items):
         """Row items with their cached library details, so the plugin needn't
@@ -1940,7 +1972,7 @@ class Service(object):
             silo = []
             with self.cards_lock:
                 tints = recents.home_tints(self.home_cards)  # as Home's card for the title, where it has one
-            for kind, dbid, when in recents.silo_plays():
+            for kind, dbid, when in recents.still_watching(recents.silo_plays(), self.watching_now()):
                 cached = None if recents.hidden(data, kind, dbid, when) else self.details.get(kind, dbid)
                 if cached:
                     card = home_cards.card(kind, cached['details'], cached.get('show'), tints.get((kind, str(dbid)), ''))

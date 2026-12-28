@@ -63,6 +63,7 @@ KEEP = 30  # plays kept, newest first
 CATCHUP_DAYS = 8  # days back a catch-up's picture can be from (moments.FORGET's)
 GONE_EARLY = 300  # seconds before a channel's catch-up drops a programme that its card goes
 GUIDE_KEEP = 600  # seconds a channel's guide is kept for finding what its catch-up shows
+WATCHING_SLACK = 120  # seconds before Silo's Continue Watching was asked for that a play may not be in it yet
 PLACE_AFTER = 3  # seconds a place shows before it counts as opened
 HIGHLIGHT_FILE = re.compile(r'/(?:highlights|catchup)/([A-Za-z0-9._-]+)\.ts(?:$|[?#])')
 # Skyline's caption tags (build_home.py TV_TAGS): where a programme comes from.
@@ -765,6 +766,25 @@ def silo_plays(count=CARDS):
         found.append(('episode', item['episodeid'], kodi_time(item.get('lastplayed'))))
         kept += 1
     return sorted(found, key=lambda f: f[2], reverse=True)[:count]
+
+
+def still_watching(plays, watching):
+    """silo_plays() without what Silo's Continue Watching no longer has: a
+    title removed from it in another of Silo's apps, or on another Kodi, is
+    still part-watched in Kodi's library. watching: the row as last asked for
+    (service.note_watching), {'asked': when, 'titles': {(kind, dbid)}, 'full':
+    whether it holds as many part-watched titles as it can}. All of them stay
+    without one, or with an empty one (not known to be a row of films and
+    shows); so do a play since it was asked for, and past a full row's end."""
+    titles = (watching or {}).get('titles')
+    if not titles:
+        return plays
+    held = [when for kind, dbid, when in plays if (kind, dbid) in titles]
+    if watching['full'] and not held:
+        return plays
+    end = min(held) if watching['full'] else 0
+    return [play for play in plays if play[:2] in titles or play[2] >= watching['asked'] - WATCHING_SLACK
+            or play[2] < end]
 
 
 def furthest_watched(show):

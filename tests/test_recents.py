@@ -772,3 +772,17 @@ def test_a_youtube_video_playing_is_not_a_pick_up_card(monkeypatch, tmp_path):
     tracker = recents.Tracker(where, Clock())
     tracker.sample()
     assert tracker.last is None and recents.load(where)['plays'] == {} and recents.load(where)['places'] == {}
+
+
+def test_what_silo_no_longer_lists_leaves_recents():
+    """Removed from Continue Watching in another app or on another Kodi: still part-watched in the library."""
+    plays = [('episode', 9, 5000), ('movie', 3, 4000), ('episode', 7, 3000), ('movie', 4, 1000)]
+    row = {'asked': 9000, 'titles': {('episode', 9), ('episode', 7), ('episode', 50)}, 'full': False}
+    assert recents.still_watching(plays, row) == [plays[0], plays[2]]
+    # A play since the row was asked for isn't in it yet.
+    assert recents.still_watching(plays, dict(row, asked=4100)) == [plays[0], plays[1], plays[2]]
+    # A full row says nothing of what's older than its last, or at all when it holds none of them.
+    assert recents.still_watching(plays, dict(row, full=True)) == [plays[0], plays[2], plays[3]]
+    assert recents.still_watching(plays, dict(row, full=True, titles={('movie', 99)})) == plays
+    # Not asked for yet, or with nothing in it.
+    assert recents.still_watching(plays, None) == recents.still_watching(plays, dict(row, titles=set())) == plays

@@ -117,8 +117,8 @@ the same properties.
   following the card you rest on. A match yet to start can have a reminder.
 - **Recents** (Skyline's Recents page): three rows as `silo.recents.<n>.<card>.<field>`: Pick Up Where You Left Off
   (catch-up programmes stopped part-way, while their channel keeps them, the BBC account's Continue watching on
-  iPlayer and Kodi's part-watched Silo titles: a show's newest episode only, none once a later one is watched; newest
-  first), Channels (the TV page's recent channels; one whose programmes in the guide are over leaves them until it's
+  iPlayer and Kodi's part-watched Silo titles: a show's newest episode only, none once a later one is watched, nor a
+  title removed from Silo's Continue Watching, here or in another app; newest first), Channels (the TV page's recent channels; one whose programmes in the guide are over leaves them until it's
   watched again) and Places (Match centre, Sports and YouTube, as you open them; `tv.icon`, on a tile of the place's
   own colour, `tint`). A place's card previews what it holds, with a live line under it: the Sports page's next match,
   a match centre's two badges and score (`place.kind` `match`, `place.badge1`, `place.badge2`, `place.score`);

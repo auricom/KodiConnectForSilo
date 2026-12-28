@@ -1397,7 +1397,7 @@ def test_dismiss_uses_silos_anchor_for_each_kind_of_card(monkeypatch, tmp_path):
             self.client = self
 
         def by_kodi(self, kind, kodi_id):
-            return {'content_id': {7: 'episode-1', 8: 'episode-2'}.get(kodi_id)} if kind == 'episode' else None
+            return {'content_id': 'episode-%d' % (kodi_id - 6)} if kind == 'episode' else None
 
         def home_sections(self):
             return [{'id': 'pop', 'type': 'collection'}, {'id': 'cw', 'type': 'continue_watching'}]
@@ -1412,6 +1412,9 @@ def test_dismiss_uses_silos_anchor_for_each_kind_of_card(monkeypatch, tmp_path):
         def enqueue(self, task):
             self.queued.append(task)
 
+        def dismissed(self, *args):
+            return service_module.Service.dismissed(self, *args)
+
     host = Host([{'content_id': 'episode-1', 'series_id': 'series-1', 'progress_updated_at': '2026-10-25T11:57:37.000Z'},
                  {'content_id': 'episode-2', 'play_content_id': 'episode-2', 'series_id': 'series-2'}])
     dismiss = service_module.Service.dismiss
@@ -1422,6 +1425,38 @@ def test_dismiss_uses_silos_anchor_for_each_kind_of_card(monkeypatch, tmp_path):
     assert host.queued == ['homecards', 'homecards']
     assert sorted(recents.load()['hidden']) == ['episode:7', 'episode:8']
     assert 'error' in dismiss(host, 'movie', '3') and 'error' in dismiss(host, 'episode', 'x')
+    # Removed in another app already: nothing to tell Silo, but it leaves Recents.
+    host.recents_due, calls = False, list(host.calls)
+    assert dismiss(host, 'episode', '9') == {'dismissed': 'episode-3'}
+    assert host.calls == calls and host.recents_due and 'episode:9' in recents.load()['hidden']
+
+
+def test_continue_watching_is_kept_for_recents():
+    from resources.lib.silokodi import service as service_module
+
+    class Host(object):
+        note_watching, watching_now = service_module.Service.note_watching, service_module.Service.watching_now
+
+        def __init__(self, *rows):
+            self.home_rows, self.watching, self.recents_due = list(rows), {}, False
+
+    host = Host({'id': 5, 'section_type': 'continue_watching', 'item_limit': 2}, {'id': 6, 'section_type': 'genre'})
+    film, episode = {'type': 'movie', 'kodi_id': 3}, {'type': 'episode', 'kodi_id': 9}
+    assert host.watching_now() is None
+    host.note_watching('6', {'items': [{}]}, [film], 100)
+    assert host.watching_now() is None and not host.recents_due  # another row
+    # An unstarted next episode doesn't count towards the row's limit.
+    page = {'section_type': 'continue_watching', 'items': [{'progress_updated_at': 'x'}, {}]}
+    host.note_watching('5', page, [film, episode], 100)
+    assert host.watching_now() == {'asked': 100, 'titles': {('movie', 3), ('episode', 9)}, 'full': False}
+    assert host.recents_due
+    host.recents_due = False
+    host.note_watching(5, page, [episode, film], 200)
+    assert host.watching_now()['asked'] == 200 and not host.recents_due  # the same titles
+    host.note_watching(5, {'section_type': 'continue_watching', 'items': [{'progress_updated_at': 'x'}] * 2}, [episode], 300)
+    assert host.recents_due and host.watching_now() == {'asked': 300, 'titles': {('episode', 9)}, 'full': True}
+    host.home_rows = []  # taken off the profile's home: it says nothing now
+    assert host.watching_now() is None
 
 
 def test_ranked_rows_default_to_silos_ranked_lists_until_chosen():
