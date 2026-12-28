@@ -242,6 +242,15 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.81.0 (2026-12-28)
+- **Matches (Skyline 0.75.0):** the Sports page's new tab has every match of your main team's league, a match day at a
+  time: two days gone by, today's (or the next there is one) and five after it. A match has its score, minute and
+  scorers, or its kick-off and the channel it's on; OK opens its match centre. ESPN is asked for a month at once,
+  kept an hour, and for a day by itself only while one of its matches is under way.
+- **Club colours:** while your team's match is on, the page has the two clubs' colours behind it
+  (`hub.next.home_colour`, `hub.next.away_colour`), toned so white words can be read on any of them.
+- **Badges:** clubs whose badge is all black or navy get ESPN's version for dark pages; theirs couldn't be seen.
+
 ### v0.80.0 (2026-12-28)
 - **Logos:** many logo files have a wide empty margin round the lettering, which made a title's logo small and set it in
   from the text under it. Logos are now cut to what can be seen before Kodi keeps them. Pillow does it
