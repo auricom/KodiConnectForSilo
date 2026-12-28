@@ -780,11 +780,13 @@ def team_catchup(ended, channels, teams, now, matches=()):
     return [ended_card(e, archive, now) for e in picks[:TEAM_CATCHUP]]
 
 
-def catchup(ended, channels, recent, now, matches=()):
+def catchup(ended, channels, recent, now, matches=(), teams=()):
     """The Catch up row: live matches that ended within SPORT_BACK (one card a
     match, its best feed with catch-up), then what the recent channels showed
     within RECENT_BACK; only on channels with catch-up, newest first. matches:
-    server_matches(), for as long as the server has them."""
+    server_matches(), for as long as the server has them. My teams' matches
+    lead the row: by time alone an evening's half-hours on the recent channels
+    pushed an afternoon's match off its end."""
     archive = {name: c for name, c in channels.items() if c.get('hasarchive')}
     picks = []
     sport = [e for e in ended if e.get('live') and e['name'] in archive and now - e['stop'] <= SPORT_BACK]
@@ -795,8 +797,12 @@ def catchup(ended, channels, recent, now, matches=()):
     picks += [e for e in ended if e['name'] in recent_names and now - e['stop'] <= RECENT_BACK
               and not e.get('live')]
     picks += not_shown(matches, sport)
+
+    def mine(entry):
+        return bool(entry.get('play') or entry.get('live') and any(
+            mentions(entry['title'], t, teams) or mentions(entry['desc'], t, teams) for t in teams))
     seen, cards = set(), []
-    for entry in sorted(picks, key=lambda e: e['stop'], reverse=True):
+    for entry in sorted(picks, key=lambda e: (mine(e), e['stop']), reverse=True):
         key = (entry['name'], int(entry['start'].timestamp()))
         if key in seen:
             continue
@@ -932,7 +938,7 @@ def rows(channel_list, entries, teams, now, reminded=(), pictures=None, known=()
         return dict(card, **{'tv.recent': str(channel.get('channelid'))})
     team_cards += team_catchup(ended, channels, teams, now, matches) if teams else []
     out = {TEAMS_ROW: team_cards[:CARDS], RECENT_ROW: [recent_card(c) for c in recent[:CARDS]],
-           CATCHUP_ROW: catchup(ended, channels, recent, now, matches)}
+           CATCHUP_ROW: catchup(ended, channels, recent, now, matches, teams)}
     out[UPCOMING_ROW] = upcoming(entries, channels, now, reminded, known, leagues, groups)
     cards, titles = group_rows(channels, groups, now, pictures, known, leagues)
     out.update(cards)

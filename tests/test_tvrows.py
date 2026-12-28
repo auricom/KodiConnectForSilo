@@ -616,12 +616,27 @@ def test_the_servers_matches_in_both_rows():
     """In Catch up for as long as the server has them (a listed channel's matches: 24 h), and with My teams'."""
     matches = tvrows.server_matches([served('Leeds United vs. Fulham', 30, live=True)], ['Leeds United'], CATCH_NOW)
     ended = [aired('Hull v Burnley', 2), aired('Hull v Burnley', 30)]
-    for cards in (tvrows.catchup(ended, CATCH_CHANNELS, [], CATCH_NOW, matches)[1:],
+    row = tvrows.catchup(ended, CATCH_CHANNELS, [], CATCH_NOW, matches)
+    assert [c['card.title'] for c in row] == ['Leeds United vs. Fulham', 'Hull v Burnley']  # my teams' lead
+    for cards in (row[:1],
                   tvrows.team_catchup(ended, CATCH_CHANNELS, ['Leeds United'], CATCH_NOW, matches)):
         assert [c['card.title'] for c in cards] == ['Leeds United vs. Fulham']
         assert cards[0]['tv.play'] == ('plugin://plugin.video.kodiconnectforsilo/?mode=highlights&id=match-network-%d'
                                        % (CATCH_NOW.timestamp() - 32 * 3600))
         assert (cards[0]['tv.logo'], cards[0]['art.landscape'], cards[0]['hero.meta']) == ('m.png', 'm.jpg', 'Match Network')
+
+
+def test_my_teams_matches_lead_catch_up():
+    """An evening of short programmes on a recent channel doesn't push the afternoon's match off the row."""
+    recent = [{'label': 'Sport One'}]
+    short = [aired('Sports Centre %d' % n, n / 3.0, live=False) for n in range(17)]
+    ended = short + [aired('Hull v Burnley', 4), aired('Leeds v Chelsea', 5)]
+    matches = tvrows.server_matches([served('Leeds United vs. Fulham', 30)], ['Leeds United'], CATCH_NOW)
+    titles = [c['card.title'] for c in tvrows.catchup(ended, CATCH_CHANNELS, recent, CATCH_NOW, matches, ['Leeds'])]
+    assert titles == ['Leeds v Chelsea', 'Leeds United vs. Fulham'] + ['Sports Centre %d' % n for n in range(10)]
+    # Without teams, by time alone, as before.
+    titles = [c['card.title'] for c in tvrows.catchup(ended, CATCH_CHANNELS, recent, CATCH_NOW)]
+    assert titles == ['Sports Centre %d' % n for n in range(12)]
 
 
 def test_a_listed_channels_showing_comes_first():
