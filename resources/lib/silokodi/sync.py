@@ -27,6 +27,8 @@ DV_BACKFILL = 'dv_profile_v3:'
 DV_NONE = 'dv_none'
 # meta key: what the season bookkeeping of 0.67.0 and before left was repaired, once (repair_seasons)
 SEASONS_REPAIRED = 'seasons_repaired'
+# meta key: the films and shows written before their trailers were, still to get one (fill_trailers)
+TRAILERS_LEFT = 'trailers_left'
 EPISODE_DV_BATCH = 100  # episodes' details fetched and written per transaction
 EPISODE_DV_PAUSE = 2  # seconds between batches: about 3,800 details at once met Silo's rate limit
 
@@ -395,6 +397,9 @@ class Syncer(object):
         if not self.db.meta('svg_art_dropped'):
             self.db.forget_svg_art()
             self.db.set_meta('svg_art_dropped', True)
+        if self.db.meta(TRAILERS_LEFT) is None:  # a first sync has none yet: it writes them with the rest
+            self.db.set_meta(TRAILERS_LEFT, [row['content_id'] for kind in ('movie', 'tvshow')
+                                             for row in self.db.items(kind) if row['kodi_id'] is not None])
         with self.writing() as kodi:
             kodi.setup_root_paths()
             if not self.db.meta('episode_dates_written'):
@@ -426,6 +431,7 @@ class Syncer(object):
             self.sync_library(library)
         self.save_hero_extras()
         self.fill_episode_profiles()
+        self.fill_trailers()
         self.progress(100, '')
         changed, self.changed = self.changed, self.changed or pending
         return changed
@@ -488,6 +494,34 @@ class Syncer(object):
                 break  # Silo is refusing (rate limit): the rest wait for the next sync
         if filled:
             self.log('Dolby Vision profiles: %d episodes' % filled)
+            self.changed = True
+
+    def fill_trailers(self):
+        """The trailers of films and shows written before trailers were, once:
+        only that field, from each one's details, a batch at a time. What's
+        left is kept, so a stop or a refusal carries on at the next sync."""
+        left = self.db.meta(TRAILERS_LEFT) or []
+        filled, first = 0, True
+        while left:
+            self.check_stop()
+            if not first:
+                time.sleep(EPISODE_DV_PAUSE)  # Silo rate-limits a burst of details (HTTP 429)
+            first = False
+            batch, left = left[:EPISODE_DV_BATCH], left[EPISODE_DV_BATCH:]
+            # One that has gone from the library since needs none.
+            rows = [row for row in map(self.db.get, batch) if row and row['kodi_id'] is not None]
+            items = self.fetch_all(self.client.item, [row['content_id'] for row in rows])
+            unanswered = [row['content_id'] for row, item in zip(rows, items) if item is None]
+            with self.writing() as kodi:
+                for row, item in zip(rows, items):
+                    if item and self._own(kodi, row['kind'], row['kodi_id'], (row['kodi_file_id'],),
+                                          row['kodi_path_id']):
+                        filled += kodi.set_trailer(row['kodi_id'], row['kind'], mapping.trailer_url(item))
+                self.db.set_meta(TRAILERS_LEFT, left + unanswered)  # last, so one that never answers holds up none
+            if unanswered:
+                break  # Silo is refusing (rate limit): the rest wait for the next sync
+        if filled:
+            self.log('Trailers: %d films and shows' % filled)
             self.changed = True
 
     def sync_library(self, library):

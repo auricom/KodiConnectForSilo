@@ -438,15 +438,15 @@ class KodiVideoDB(object):
         # A rewritten movie stays in its box set (sync's sync_box_sets keeps sets).
         self.cursor.execute('''
             INSERT OR REPLACE INTO movie(idMovie, idFile, c00, c01, c02, c03, c05, c06, c09, c10, c11, c12,
-                                         c14, c15, c16, c18, c21, c22, c23, premiered, userrating, idSet)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                                         c14, c15, c16, c18, c19, c21, c22, c23, premiered, userrating, idSet)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     (SELECT idSet FROM movie WHERE idMovie = ?))
         ''', (kodi_id, file_id, fields['title'], fields['plot'], fields['plot'][:300], fields['tagline'],
               rating_id, mapping.joined(p[0] for p in people['writer']), unique_id, fields['sorttitle'],
               fields['runtime'], fields['mpaa'], mapping.joined(fields['genres']),
               mapping.joined(p[0] for p in people['director']), fields['originaltitle'],
-              mapping.joined(fields['studios']), mapping.joined(fields['countries']), mapping.MOVIES_PATH,
-              path_id, fields['premiered'], fields['userrating'], kodi_id))
+              mapping.joined(fields['studios']), fields['trailer'], mapping.joined(fields['countries']),
+              mapping.MOVIES_PATH, path_id, fields['premiered'], fields['userrating'], kodi_id))
         if self.has_video_version:
             # Kodi 22 (MyVideos 134+) marks the default version with itemType 1.
             item_type = 1 if self.version >= 134 else 0
@@ -454,6 +454,13 @@ class KodiVideoDB(object):
                 INSERT OR REPLACE INTO videoversion(idFile, idMedia, media_type, itemType, idType)
                 VALUES (?, ?, 'movie', ?, 40400)
             ''', (file_id, kodi_id, item_type))
+
+    def set_trailer(self, kodi_id, kodi_type, address):
+        """A film's or show's trailer; returns whether Kodi had another, or none."""
+        statement = 'UPDATE movie SET c19 = ? WHERE idMovie = ? AND c19 IS NOT ?' if kodi_type == 'movie' \
+            else 'UPDATE tvshow SET c16 = ? WHERE idShow = ? AND c16 IS NOT ?'
+        self.cursor.execute(statement, (address, kodi_id, address))
+        return self.cursor.rowcount > 0
 
     def remove_movie(self, kodi_id, file_id):
         actors = self.people_of(kodi_id, 'movie')
@@ -555,11 +562,11 @@ class KodiVideoDB(object):
 
     def write_show(self, kodi_id, fields, rating_id, unique_id, path_id):
         self.cursor.execute('''
-            INSERT OR REPLACE INTO tvshow(idShow, c00, c01, c02, c04, c05, c08, c09, c12, c13, c14, c15)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO tvshow(idShow, c00, c01, c02, c04, c05, c08, c09, c12, c13, c14, c15, c16)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (kodi_id, fields['title'], fields['plot'], fields['status'], rating_id, fields['premiered'],
               mapping.joined(fields['genres']), fields['originaltitle'], unique_id, fields['mpaa'],
-              mapping.joined(fields['studios']), fields['sorttitle']))
+              mapping.joined(fields['studios']), fields['sorttitle'], fields['trailer']))
         self.cursor.execute('SELECT 1 FROM tvshowlinkpath WHERE idShow = ? AND idPath = ?', (kodi_id, path_id))
         if not self.cursor.fetchone():
             self.cursor.execute('INSERT INTO tvshowlinkpath(idShow, idPath) VALUES (?, ?)', (kodi_id, path_id))

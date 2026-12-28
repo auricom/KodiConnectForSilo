@@ -493,6 +493,7 @@ def movie_fields(item):
         'premiered': kodi_date(item.get('release_date')) or ('%s-01-01' % item['year'] if item.get('year') else None),
         'year': item.get('year'),
         'userrating': item.get('user_rating') or None,
+        'trailer': trailer_url(item),
         'date_added': kodi_datetime(item.get('added_at')),
     }
 
@@ -509,6 +510,7 @@ def show_fields(item):
         'originaltitle': item.get('original_title') or item.get('title') or '',
         'premiered': kodi_date(item.get('first_air_date') or item.get('release_date')),
         'userrating': item.get('user_rating') or None,
+        'trailer': trailer_url(item),
         'date_added': kodi_datetime(item.get('added_at')),
     }
 
@@ -785,6 +787,13 @@ def trailer_key(item):
         return ''
     trailers.sort(key=lambda video: (not video.get('is_official'), video.get('language') not in ('en', '', None)))
     return trailers[0]['site_key']
+
+
+def trailer_url(item):
+    """A title's trailer as Kodi's library keeps one (what its Trailer button
+    plays, through the YouTube add-on); None when it has none."""
+    key = trailer_key(item)
+    return 'plugin://plugin.video.youtube/play/?video_id=%s' % quote(key, safe='') if key else None
 
 
 def title_videos(item):

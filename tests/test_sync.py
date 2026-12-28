@@ -330,6 +330,94 @@ def test_episode_profiles_stop_when_silo_refuses_and_resume_next_sync(syncer, si
     assert query("SELECT COUNT(*) FROM art WHERE media_type = 'episode' AND type = 'silodv'") == [(2,)]
 
 
+def with_trailer(item, key):
+    item['videos'] = [{'kind': 'trailer', 'site': 'youtube', 'site_key': key, 'is_official': True}]
+    return item
+
+
+def trailers_in(query):
+    return dict(query('SELECT c00, c19 FROM movie') + query('SELECT c00, c16 FROM tvshow'))
+
+
+def details_asked(silo):
+    return [call for call in silo.calls if call[0] == 'item']
+
+
+YOUTUBE = 'plugin://plugin.video.youtube/play/?video_id='
+
+
+def test_films_and_shows_are_written_with_their_trailers(syncer, silo, query):
+    with_trailer(silo.movies['movie-1'], 'abc-_1')
+    with_trailer(silo.shows['series-1'], 'xyz')
+    syncer.sync()
+    # Thief has none: empty, as Kodi's own scan leaves it.
+    assert trailers_in(query) == {'Heat': YOUTUBE + 'abc-_1', 'Thief': None, 'Severance': YOUTUBE + 'xyz'}
+    assert syncer.db.meta('trailers_left') == []  # nothing to go back for
+    silo.calls[:] = []
+    syncer.sync()
+    assert not details_asked(silo)
+
+
+@pytest.fixture
+def before_trailers(syncer, silo, query, monkeypatch):
+    """A library written before trailers were synced, which now has them."""
+    monkeypatch.setattr(sync_module, 'EPISODE_DV_PAUSE', 0)
+    syncer.sync()
+    syncer.db.set_meta('trailers_left', None)
+    for number, item in enumerate((silo.movies['movie-1'], silo.movies['movie-2'], silo.shows['series-1'])):
+        with_trailer(item, 't%d' % number)
+    silo.calls[:] = []
+
+
+def test_titles_synced_before_get_only_their_trailer_once(before_trailers, syncer, silo, query, monkeypatch):
+    written = []
+    monkeypatch.setattr(syncer, 'write_movie', lambda *args: written.append(args))
+    monkeypatch.setattr(syncer, 'write_show', lambda *args: written.append(args))
+    others = query('SELECT idMovie, idFile, c00, c01, c05, c09, c18, c21 FROM movie')
+    assert syncer.sync() is True  # Kodi's lists are told
+    assert trailers_in(query) == {'Heat': YOUTUBE + 't0', 'Thief': YOUTUBE + 't1', 'Severance': YOUTUBE + 't2'}
+    assert not written and query('SELECT idMovie, idFile, c00, c01, c05, c09, c18, c21 FROM movie') == others
+    assert len(details_asked(silo)) == 3
+    silo.calls[:] = []
+    assert syncer.sync() is False
+    assert not details_asked(silo)
+
+
+def test_trailers_carry_on_where_silo_refused(before_trailers, syncer, silo, query, monkeypatch):
+    monkeypatch.setattr(sync_module, 'EPISODE_DV_BATCH', 1)
+    real_item, refused = silo.item, []
+
+    def rate_limited(content_id):
+        if content_id == 'movie-2' and not refused:
+            refused.append(content_id)
+            raise ApiError(429, 'rate_limited', 'Too many requests')
+        return real_item(content_id)
+    silo.item = rate_limited
+    syncer.sync()
+    assert trailers_in(query) == {'Heat': YOUTUBE + 't0', 'Thief': None, 'Severance': None}
+    assert syncer.db.meta('trailers_left') == ['series-1', 'movie-2']  # the refused one last
+    silo.calls[:] = []
+    syncer.sync()
+    assert trailers_in(query) == {'Heat': YOUTUBE + 't0', 'Thief': YOUTUBE + 't1', 'Severance': YOUTUBE + 't2'}
+    assert len(details_asked(silo)) == 2  # not the one that has its trailer
+
+
+def test_a_title_gone_since_needs_no_trailer(before_trailers, syncer, silo, query):
+    del silo.movies['movie-2']
+    syncer.sync()
+    assert trailers_in(query) == {'Heat': YOUTUBE + 't0', 'Severance': YOUTUBE + 't2'}
+    assert syncer.db.meta('trailers_left') == []
+
+
+def test_a_trailer_never_lands_on_another_titles_row(before_trailers, syncer, silo, query):
+    # Thief's record names Heat's row, as a failed batch once left some.
+    rows = {row['content_id']: row for row in syncer.db.items('movie')}
+    syncer.db.put(content_id='movie-2', kind='movie', library_id='1', kodi_id=rows['movie-1']['kodi_id'])
+    syncer.db.set_meta('trailers_left', ['movie-2'])
+    syncer.fill_trailers()
+    assert trailers_in(query)['Heat'] is None
+
+
 def test_resync_item_from_event(syncer, silo, query):
     syncer.sync()
     silo.movies['movie-1']['overview'] = 'New plot'
