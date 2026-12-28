@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Tell Up Next (service.upnext) about a Silo episode as it starts.
+"""Tell Up Next (service.upnext) about a Silo episode or film as it starts.
 
 Up Next's add-on interface (upnext_data) takes the current and next episode,
 how to play the next one, when the credits start (notification_offset), and
 the intro and recap ranges to offer a Skip button for (skip_segments). The
 next episode is played back here as a Kodi library item, so its resume point
-and watched state stay linked.
+and watched state stay linked. For a film in a set only the film and its
+credits are sent: Up Next finds the set's next film in Kodi's library itself.
 """
 import base64
 import json
@@ -17,6 +18,8 @@ PLAY_ACTION = ADDON_ID + '_play_action'
 EPISODE_PROPERTIES = ['art', 'dateadded', 'episode', 'file', 'firstaired', 'lastplayed', 'playcount', 'plot',
                       'rating', 'resume', 'runtime', 'season', 'showtitle', 'streamdetails', 'title', 'tvshowid',
                       'writer']
+# What Up Next needs to find the next film in a set.
+MOVIE_PROPERTIES = ['set', 'setid', 'title']
 MARKER_KINDS = ('intro', 'recap', 'credits', 'preview')
 
 
@@ -89,6 +92,24 @@ def player_episodes(current, following, episodes):
     return props
 
 
+def credits_start(found_markers, origin=0.0):
+    """When the (last) credits start, in whole seconds of the player's timeline; None without a marker."""
+    credits = [m for m in found_markers if m[0] == 'credits']
+    return int(max(0.0, credits[-1][1] - origin)) if credits else None
+
+
+def film_payload(film, found_markers, origin=0.0):
+    """upnext_data for a film in a set: the film and when its credits start.
+    None when there's nothing to add to what Up Next finds out itself: no set,
+    or no credits marker. It carries no next_episode, so an Up Next without
+    film sets shows nothing."""
+    credits = credits_start(found_markers, origin)
+    if (film.get('setid') or 0) < 1 or not credits:
+        return None
+    current = {key: film.get(key) for key in ['movieid'] + MOVIE_PROPERTIES}
+    return {'current_movie': current, 'notification_offset': credits}
+
+
 def payload(current, following, found_markers, origin=0.0):
     """upnext_data for the current episode (following may be None). Marker times are converted from
     the source file's timeline to the player's (they differ only when Silo
@@ -100,9 +121,9 @@ def payload(current, following, found_markers, origin=0.0):
         data['next_episode'] = following
         data['play_info'] = {'episodeid': following['episodeid']}
     to_player = lambda seconds: max(0.0, seconds - origin)
-    credits = [m for m in found_markers if m[0] == 'credits']
-    if credits:
-        data['notification_offset'] = int(to_player(credits[-1][1]))
+    credits = credits_start(found_markers, origin)
+    if credits is not None:
+        data['notification_offset'] = credits
     segments = [{'kind': kind, 'start': to_player(start), 'end': to_player(end)}
                 for kind, start, end in found_markers if kind in ('intro', 'recap') and end > origin]
     if segments:

@@ -68,7 +68,8 @@ When a Silo episode starts, the add-on sends [Up Next](https://github.com/im8528
 episode, the next one, the credits start from Silo's markers (`notification_offset`, so the popup appears as
 the credits begin) and the intro and recap ranges (`skip_segments`, for Up Next's Skip button). Up Next hands
 the choice to play the next episode back, and the add-on opens it as the Kodi library item. Episodes Silo has
-no markers for keep Up Next's normal timing.
+no markers for keep Up Next's normal timing. For a film in a box set it sends the film and its credits start, for
+an Up Next that offers the set's next film; today's versions ignore it.
 
 ## Widgets
 

@@ -1221,11 +1221,22 @@ class Service(object):
 
     def tell_upnext(self, session):
         """For a Silo episode, send Up Next the episode, the next one, when the
-        credits start and the intro and recap ranges to offer skipping."""
+        credits start and the intro and recap ranges to offer skipping. For a
+        film in a set, the film and when its credits start."""
         row = self.db.get(session.content_id)
-        if not row or row['kind'] != 'episode':
+        if not row or row['kind'] not in ('episode', 'movie'):
             return
         try:
+            if row['kind'] == 'movie':
+                film = (kodi.jsonrpc('VideoLibrary.GetMovieDetails', movieid=row['kodi_id'],
+                                     properties=upnext.MOVIE_PROPERTIES) or {}).get('moviedetails')
+                data = upnext.film_payload(film or {}, session.markers, session.origin)
+                if data:
+                    kodi.jsonrpc('JSONRPC.NotifyAll', sender=upnext.SENDER, message='upnext_data',
+                                 data=upnext.encode(data))
+                    kodi.log('Told Up Next about %s (a film in a set, credits at %s s)'
+                             % (session.content_id, data['notification_offset']))
+                return
             current = (kodi.jsonrpc('VideoLibrary.GetEpisodeDetails', episodeid=row['kodi_id'],
                                     properties=upnext.EPISODE_PROPERTIES) or {}).get('episodedetails')
             if not current:

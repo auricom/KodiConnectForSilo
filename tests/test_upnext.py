@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 import base64
 import json
+from types import SimpleNamespace
 
+import pytest
+
+from resources.lib.silokodi import service as service_module
 from resources.lib.silokodi import upnext
 
 VERSION = {'marker_segments': [
@@ -80,3 +84,47 @@ def test_encoding_matches_up_next():
     # Up Next's play_action comes back the same way, as a JSON list in the notification.
     assert upnext.decode(json.dumps(upnext.encode({'episodeid': 2}))) == {'episodeid': 2}
     assert upnext.decode('nonsense') is None
+
+
+FILM = {'movieid': 60, 'label': 'Second Film', 'title': 'Second Film', 'set': 'A Set', 'setid': 5}
+CREDITS = [('credits', 6000.7, 6300.0)]
+
+
+def test_a_film_in_a_set_sends_its_credits_and_no_next_item():
+    data = upnext.film_payload(FILM, CREDITS, origin=100)
+    assert data == {'current_movie': {'movieid': 60, 'title': 'Second Film', 'set': 'A Set', 'setid': 5},
+                    'notification_offset': 5900}
+
+
+def test_a_film_with_a_scene_in_its_credits_waits_for_the_last_ones():
+    assert upnext.film_payload(FILM, CREDITS + [('credits', 6400.0, 6600.0)])['notification_offset'] == 6400
+
+
+@pytest.mark.parametrize('film, markers', [
+    (FILM, []),                                        # Up Next's own timing does
+    (FILM, [('intro', 10.0, 60.0)]),
+    (dict(FILM, set='', setid=0), CREDITS),            # Kodi's answer for a film in no set
+    ({}, CREDITS),                                     # no longer in Kodi's library
+])
+def test_a_film_with_nothing_to_add_sends_nothing(film, markers):
+    assert upnext.film_payload(film, markers) is None
+
+
+@pytest.mark.parametrize('setid, sent', [(5, 1), (0, 0)])
+def test_the_service_tells_up_next_about_a_film(monkeypatch, setid, sent):
+    calls = []
+
+    def jsonrpc(method, **params):
+        calls.append((method, params))
+        return {'moviedetails': dict(FILM, setid=setid)} if method == 'VideoLibrary.GetMovieDetails' else None
+
+    monkeypatch.setattr(service_module.kodi, 'jsonrpc', jsonrpc)
+    svc = service_module.Service.__new__(service_module.Service)
+    svc.db = SimpleNamespace(get=lambda content_id: {'kind': 'movie', 'kodi_id': 60})
+    svc.tell_upnext(SimpleNamespace(content_id='film-1', markers=CREDITS, origin=0.0))
+    assert calls[0] == ('VideoLibrary.GetMovieDetails', {'movieid': 60, 'properties': ['set', 'setid', 'title']})
+    notices = [params for method, params in calls if method == 'JSONRPC.NotifyAll']
+    assert len(notices) == sent and len(calls) == 1 + sent
+    if sent:
+        assert notices[0]['message'] == 'upnext_data'
+        assert upnext.decode(json.dumps(notices[0]['data']))['notification_offset'] == 6000
