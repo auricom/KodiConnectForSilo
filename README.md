@@ -69,7 +69,7 @@ episode, the next one, the credits start from Silo's markers (`notification_offs
 the credits begin) and the intro and recap ranges (`skip_segments`, for Up Next's Skip button). Up Next hands
 the choice to play the next episode back, and the add-on opens it as the Kodi library item. Episodes Silo has
 no markers for keep Up Next's normal timing. For a film in a box set it sends the film and its credits start, for
-an Up Next that offers the set's next film; today's versions ignore it.
+an Up Next that offers the set's next film; versions up to 1.5.1 ignore it.
 
 ## Widgets
 
@@ -242,6 +242,11 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 `datetime.strptime` after its first use, so dates are parsed by hand.
 
 ## Changes
+
+### v0.82.0 (2026-12-28)
+- **Films in a box set:** when one starts, Up Next is told which film it is and when its credits begin (`current_movie`
+  and `notification_offset`), so that it can offer the set's next film as they roll. That needs an Up Next newer than
+  1.5.1; older ones ignore it. A film outside a set, or with no credits marker, sends nothing.
 
 ### v0.81.0 (2026-12-28)
 - **Matches (Skyline 0.75.0):** the Sports page's new tab has every match of your main team's league, a match day at a
