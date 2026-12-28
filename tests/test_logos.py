@@ -42,8 +42,8 @@ def test_a_faint_tail_counts_as_margin():
 
 def test_a_large_logo_comes_out_no_larger_than_it_is_drawn():
     width, height = size_of(logos.trimmed(picture((3000, 1000), (0, 300, 3000, 700))))
-    assert width == 1520 and abs(height - 400 * 1520 / 3000.0) <= 1
-    assert size_of(logos.trimmed(picture((1000, 1000), (100, 50, 900, 950)))) == (382, 430)
+    assert width == 1800 and abs(height - 400 * 1800 / 3000.0) <= 1
+    assert size_of(logos.trimmed(picture((1000, 1000), (100, 50, 900, 950)))) == (453, 510)
 
 
 @pytest.mark.parametrize('data', [

@@ -14,7 +14,7 @@ import io
 
 SEEN = 24            # a pixel fainter than this (of 255) is margin: soft shadows end in a long faint tail
 WORTH = 0.97         # a logo whose lettering fills this much of the file both ways is left as it is
-LARGEST = 1520, 430  # as Skyline's largest logo on a 4K screen (760x215, drawn at twice that)
+LARGEST = 1800, 510  # as Skyline's largest logo on a 4K screen (900x255, drawn at twice that)
 TOO_MANY = 40000000  # pixels: a picture this big isn't a logo, and would take the memory of one
 
 
