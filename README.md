@@ -16,8 +16,8 @@ Community project: not made or endorsed by the Silo team. Requires Kodi 20 (Nexu
   are found without typing an address. Then choose a household profile; PIN profiles ask for the PIN.
 - **Movies and TV in Kodi's library.** Titles, plots, cast with photos, directors, writers, genres, studios,
   networks, countries, ratings (IMDb, TMDB and Rotten Tomatoes' critics), IMDb/TMDB/TVDB ids, artwork (poster, fanart, logo, clearart, banner, disc,
-  landscape, season posters, episode stills) and video/audio details (4K, HDR10, Dolby Vision, Atmos-capable
-  tracks) so skins show the right flags. Each Silo library becomes a Kodi tag.
+  landscape, season posters, episode stills), YouTube trailers and video/audio details (4K, HDR10, Dolby Vision,
+  Atmos-capable tracks) so skins show the right flags. Each Silo library becomes a Kodi tag.
 - **Kept current.** Silo's realtime event socket reports changed titles, finished scans and watch-state
   changes as they happen; a fallback check runs every 60 minutes (configurable). Only new or changed titles
   are fetched: a sync pages each library's catalog (200 titles per request) and compares fingerprints.
@@ -176,6 +176,8 @@ pair holds.
   settings open the same choice). Until you choose: rows titled Trending This Week or IMDb Popular.
 - **Playback -> Theme music on show pages** (on by default; Skyline's skin settings turn it off too).
 - **Sync -> Choose libraries** limits which Silo libraries are synced.
+- **Sync -> Save pictures ahead of time** (on by default): films' and shows' posters, logos and backgrounds, while
+  nothing plays.
 - **Sync -> Rewrite every item** re-fetches every title (use after changing the relay port).
 - **Sync -> Remove all Silo items** removes everything this add-on wrote to the Kodi library.
 
@@ -206,7 +208,7 @@ the file itself).
 
 Silo's artwork URLs are signed and change daily, so Kodi's art table holds stable local addresses
 (`http://127.0.0.1:57578/art/<id>/<kind>`) that the service resolves to Silo's current URL. Kodi caches each
-image once.
+image once; films' and shows' posters, logos and backgrounds before they're first shown (`pictures.py`).
 
 Only the service refreshes sign-in tokens (Silo rotates refresh tokens); the plugin asks the service over the
 loopback relay to start playback and for everything else (`/play`, `/command/...`). Those two routes need a
@@ -242,6 +244,18 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 `datetime.strptime` after its first use, so dates are parsed by hand.
 
 ## Changes
+
+### v0.83.0 (2026-12-28)
+- **Pictures ready before they're shown:** a sync stored only where each picture was, and Kodi fetched it as it was
+  first drawn, so a page of new titles opened with blank posters and its logo came last. Kodi now saves every film's
+  and show's poster, logo and background ahead (`pictures.py`; setting *Save pictures ahead of time*, on by default):
+  those of the newest 40 films and 40 shows right after a sync, the rest once the remote has rested for a minute and
+  while there is 2 GB of storage free. Never while something plays.
+- **Trailers in Kodi's library:** each film and show has the YouTube trailer Silo knows of, for Kodi's own Trailer
+  button and other skins (played by the YouTube add-on). Titles synced before get theirs at the next sync.
+- **Large logos:** one bigger than it's ever drawn is made smaller, with or without empty margins.
+- **Closing Kodi:** the relay ends the connections Kodi keeps open to it. It waited on them, and Kodi killed the add-on
+  after 5 seconds.
 
 ### v0.82.0 (2026-12-28)
 - **Films in a box set:** when one starts, Up Next is told which film it is and when its credits begin (`current_movie`
