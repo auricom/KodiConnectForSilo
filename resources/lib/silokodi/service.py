@@ -2552,12 +2552,13 @@ class Service(object):
 
 
     def request_rows(self):
-        """The Requests page's rows as (key, title, style, section): Yours'
-        two (section yours: In progress, then Available), then Discover's in
-        Silo's order, its title rows and the Studios, Networks and Genres rows
-        as brands:<kind> in the brand style. The skin shows one section at a
-        time, as its Discover and Yours pills. None when the profile can't
-        request. silokodi.requests_mine: the Yours pill's count."""
+        """The Requests page's rows as (key, title, style, section): your
+        requests on the way, Discover's rows in Silo's order (its title rows
+        and the Studios, Networks and Genres rows as brands:<kind> in the
+        brand style), then your requests you can watch, always within the rows
+        published. None when the profile can't request. A skin that shows
+        Silo's Yours apart has section yours and the count
+        silokodi.requests_mine."""
         try:
             page = self.client.discover_page()
             mine = self.client.my_requests()
@@ -2566,14 +2567,16 @@ class Service(object):
             return None
         kodi.set_property('requests_mine', str(len(mine)))
         filled = {item.get('key') for item in page.get('items') or [] if item.get('results')}
-        rows = [('mine:active', 'In progress', 'poster', 'yours'), ('mine:available', 'Available', 'poster', 'yours')]
+        rows = []
         for row in page.get('row_order') or [{'key': key} for key in filled]:
             key, kind = row.get('key'), row.get('type')
             if kind in BRAND_ROWS:
                 rows.append(('brands:%s' % kind, row.get('title') or kind.title(), 'brand'))
             elif key in filled:
                 rows.append((key, row.get('title') or key, 'poster'))
-        return rows
+        return ([('mine:active', 'Your Requests: In Progress', 'poster', 'yours')]
+                + rows[:PUBLISHED_ROWS['requests'] - 2]
+                + [('mine:available', 'Your Requests: Available', 'poster', 'yours')])
 
     def request_cards(self, row):
         """A Requests row as cards (row: mine, its mine:active or

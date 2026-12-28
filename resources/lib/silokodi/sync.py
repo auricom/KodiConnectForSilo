@@ -214,7 +214,7 @@ def skin_layout(home_sections, libraries, library_sections, request_rows=None, r
         collections[page] = '%s?%s' % (PLUGIN, urlencode({'mode': 'collections', 'libraries': ','.join(ids)})) \
             if ids else ''
     if request_rows:
-        # Silo's Requests: Yours' rows, then Discover's (section: which pill shows them).
+        # Silo's Requests, in the service's order (section: yours, or none for Discover's).
         pages['requests'] = [{'title': row[1], 'style': row[2] if len(row) > 2 else 'poster',
                               'section': row[3] if len(row) > 3 else '',
                               'path': '%s?%s' % (PLUGIN, urlencode({'mode': 'requests', 'row': row[0]}))}

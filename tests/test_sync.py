@@ -700,6 +700,25 @@ def test_yours_splits_requests_on_the_way_from_those_you_can_watch():
     assert len(service.request_cards('mine')) == 3
 
 
+def test_requests_page_has_yours_on_the_way_first_and_those_you_can_watch_last():
+    from resources.lib.silokodi import service as service_module
+
+    def rows(order, filled):
+        page = {'row_order': [{'key': key, 'type': kind, 'title': key.title()} for key, kind in order],
+                'items': [{'key': key, 'results': [1]} for key in filled]}
+        service = service_module.Service.__new__(service_module.Service)
+        service.client = type('Client', (), {'discover_page': lambda self: page,
+                                             'my_requests': lambda self: [{'title': 'Dune'}]})()
+        return service.request_rows()
+    found = rows([('trending', 'titles'), ('empty', 'titles'), ('studios', 'studios')], ['trending'])
+    assert [row[0] for row in found] == ['mine:active', 'trending', 'brands:studios', 'mine:available']
+    assert [row[3] if len(row) > 3 else '' for row in found] == ['yours', '', '', 'yours']
+    # However many rows the server has, yours are among those published.
+    many = ['row%d' % number for number in range(20)]
+    found = rows([(key, 'titles') for key in many], many)
+    assert len(found) == service_module.PUBLISHED_ROWS['requests'] and found[-1][0] == 'mine:available'
+
+
 def test_request_progress_reads_as_silos_tv_app():
     progress = mapping.request_progress
     assert progress('pending')['label'] == 'Pending' and progress('pending')['tint'] == 'FFF59E0B'
@@ -726,12 +745,12 @@ def test_request_body_carries_the_title_as_silo_needs_it():
 
 def test_skin_layout_adds_a_requests_page_when_the_profile_can_request():
     from resources.lib.silokodi.sync import skin_layout
-    props = skin_layout([], [], {}, [('mine:active', 'In progress', 'poster', 'yours'),
+    props = skin_layout([], [], {}, [('mine:active', 'Your Requests: In Progress', 'poster', 'yours'),
                                      ('trending_movies', 'Trending Movies')])
     assert props['silo.pages'] == 'home,requests' and props['silo.requests.count'] == '2'
     assert props['silo.requests.2.title'] == 'Trending Movies'
     assert props['silo.requests.2.path'] == 'plugin://plugin.video.kodiconnectforsilo/?mode=requests&row=trending_movies'
-    # Which pill shows the row: Yours, or Discover (none).
+    # Whose row it is: your requests', or Discover's (none).
     assert props['silo.requests.1.section'] == 'yours' and props['silo.requests.2.section'] == ''
     assert 'requests' not in skin_layout([], [], {})['silo.pages']
 
