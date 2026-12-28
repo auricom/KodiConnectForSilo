@@ -46,6 +46,12 @@ def test_a_large_logo_comes_out_no_larger_than_it_is_drawn():
     assert size_of(logos.trimmed(picture((1000, 1000), (100, 50, 900, 950)))) == (453, 510)
 
 
+def test_a_large_logo_without_margins_is_made_smaller_too():
+    """One of 2560x738 was kept whole, and loaded late."""
+    assert size_of(logos.trimmed(picture((2560, 738), (0, 0, 2560, 738)))) == (1769, 510)
+    assert logos.trimmed(picture(logos.LARGEST, (0, 0) + logos.LARGEST)) is None
+
+
 @pytest.mark.parametrize('data', [
     lambda: picture((400, 100), (0, 0, 400, 100)),    # no margins
     lambda: picture((400, 100), (4, 1, 398, 100)),    # hardly any

@@ -428,3 +428,43 @@ def test_the_dolby_vision_badge_names_its_profile():
     assert mapping.tech_lines(details['streamdetails'], '7.6')['silo.version'] == '4K · Dolby Vision 7.6'
     assert mapping.dv_profile({'video_tracks': [{'codec': 'hevc'}]}) == ''
     assert mapping.dv_profile(None) == ''
+
+
+def test_stopping_ends_the_connections_kodi_keeps_open(tmp_path):
+    """Kodi keeps its connection for the next picture; the thread waiting on it
+    kept the add-on alive until Kodi killed it, 5 s into its stop."""
+    import http.client
+    import threading
+    import time
+    db = SyncDB(str(tmp_path))
+    server = Relay(Client(), db, None, None, None, free_port())
+    before = set(threading.enumerate())
+    server.start()
+    kept = http.client.HTTPConnection('127.0.0.1', server.port, timeout=5)
+    kept.request('GET', '/status')
+    assert json.loads(kept.getresponse().read()) == {'ok': True}
+    assert len(set(threading.enumerate()) - before) == 2  # the server's, and the connection's
+    server.stop()
+    until = time.time() + 2
+    while set(threading.enumerate()) - before and time.time() < until:
+        time.sleep(0.01)
+    assert not set(threading.enumerate()) - before
+    kept.close()
+    db.close()
+
+
+def test_a_finished_connection_is_closed_and_forgotten(tmp_path):
+    import http.client
+    import time
+    db = SyncDB(str(tmp_path))
+    server = Relay(Client(), db, None, None, None, free_port())
+    server.start()
+    connection = http.client.HTTPConnection('127.0.0.1', server.port, timeout=5)
+    connection.request('GET', '/status', headers={'Connection': 'close'})
+    connection.getresponse().read()
+    until = time.time() + 2
+    while server._server.connections and time.time() < until:
+        time.sleep(0.01)
+    assert not server._server.connections
+    server.stop()
+    db.close()

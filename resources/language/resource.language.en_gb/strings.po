@@ -917,3 +917,11 @@ msgstr ""
 msgctxt "#30348"
 msgid "%d goals"
 msgstr ""
+
+msgctxt "#30349"
+msgid "Save pictures ahead of time"
+msgstr ""
+
+msgctxt "#30350"
+msgid "Saves the posters, backgrounds and logos of your films and shows on this device before you first open them, so pages don't start with blank posters. New titles' are saved as they arrive, the rest while nothing is playing and the remote is resting. A large library can take an hour the first time, and up to 2 GB with 4K menus; it stops while less than 2 GB is free."
+msgstr ""

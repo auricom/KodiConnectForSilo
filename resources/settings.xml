@@ -30,6 +30,11 @@
           <default>false</default>
           <control type="toggle"/>
         </setting>
+        <setting id="save_pictures" type="boolean" label="30349" help="30350">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
         <setting id="excluded_libraries" type="string" label="30017">
           <level>3</level>
           <default/>

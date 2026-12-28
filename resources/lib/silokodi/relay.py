@@ -84,6 +84,31 @@ class ThreadingServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    def __init__(self, *args, **kwargs):
+        self.connections, self.connections_lock = set(), threading.Lock()
+        super(ThreadingServer, self).__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        with self.connections_lock:
+            self.connections.add(request)
+        super(ThreadingServer, self).process_request(request, client_address)
+
+    def shutdown_request(self, request):
+        with self.connections_lock:
+            self.connections.discard(request)
+        super(ThreadingServer, self).shutdown_request(request)
+
+    def close_connections(self):
+        """End the connections Kodi keeps open for its next picture: each has a
+        thread waiting on it, and Kodi waits 5 s for those as it stops, then
+        kills the add-on."""
+        with self.connections_lock:
+            for connection in self.connections:
+                try:
+                    connection.shutdown(socket.SHUT_RDWR)
+                except (OSError, ValueError):  # gone already
+                    pass
+
     def handle_error(self, request, client_address):
         # Players drop connections whenever they seek; that is not an error.
         pass
@@ -329,6 +354,7 @@ class Relay(object):
         if self._server:
             self._server.shutdown()
             self._server.server_close()
+            self._server.close_connections()
             self._server = None
 
     def _get(self, url):

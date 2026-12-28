@@ -1463,6 +1463,7 @@ def test_a_full_resync_drops_silos_cached_images_and_shows_progress(monkeypatch)
     service.db = type('Db', (), {'forget_fingerprints': lambda self: forgot.append(True)})()
     service.port = 57578
     service.playing = lambda: False
+    service.pictures = type('Pictures', (), {'look_again': lambda self: None})()
     service.run_sync = lambda show=False: synced.append(show)
     service.do('fullsync')
     assert calls[0] == ('Textures.GetTextures', {'properties': ['url'], 'filter': {
@@ -1495,6 +1496,7 @@ def test_removing_everything_adds_it_back_at_once_with_fresh_images(monkeypatch)
                                  'clear': lambda self: cleared.append(True)})()
     service.syncer = type('Syncer', (), {'remove_library': lambda self, library_id: removed.append(library_id)})()
     service.port = 57578
+    service.pictures = type('Pictures', (), {'look_again': lambda self: None})()
     service.enqueue = queued.append
     service.do('reset')
     assert removed == ['1', '2'] and cleared == [True]

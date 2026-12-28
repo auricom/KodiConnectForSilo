@@ -19,7 +19,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows
+from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows
 from .theme import ThemePlayer
 from . import api
 from .api import ApiError, SignedOut, SiloClient
@@ -513,6 +513,9 @@ class Service(object):
                                  os.path.join(kodi.profile_dir(), 'themes'), log=kodi.log,
                                  volume=lambda: kodi.setting_int('theme_volume') or 100)
         self.catchup = catchup.Rewriter()
+        # Titles' pictures saved before they're first shown (pictures.py).
+        self.pictures = pictures.Pictures(self.db, self.port, self.monitor,
+                                          lambda: self.store.signed_in and self.db.meta('first_sync_done'))
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a
         # queue of syncs. (priority, sequence, task); None stops the worker.
@@ -645,7 +648,7 @@ class Service(object):
         custom.daemon = True
         custom.start()
         for target, name in ((self.cameras.watch, 'silokodi-cameras'), (self.cameras.watch_rings, 'silokodi-doorbell'),
-                             (self.multiview.watch, 'silokodi-multiview')):
+                             (self.multiview.watch, 'silokodi-multiview'), (self.pictures.watch, 'silokodi-pictures')):
             thread = threading.Thread(target=target, name=name)
             thread.daemon = True
             thread.start()
@@ -975,8 +978,11 @@ class Service(object):
                 changed, self.syncer.art_changed = self.syncer.art_changed, set()
                 kodi.log('Art: %d images changed, %d dropped from Kodi\'s cache'
                          % (len(changed), kodi.forget_textures(changed)))
+                self.pictures.look_again()
             if self.tasks.empty() and self.syncer.changed:
                 structural = self.syncer.added_or_removed
+                if structural:
+                    self.pictures.look_again()  # a new title's, before it's first shown
                 if self.syncer.rewrote:
                     self.details.clear()
                 else:
@@ -1034,7 +1040,7 @@ class Service(object):
             self.enqueue('sync')  # added back at once, as a first sync (with its progress)
 
     def art_prefix(self):
-        return 'http://127.0.0.1:%d/art/' % self.port
+        return mapping.art_prefix(self.port)
 
     def drop_cached_art(self, why):
         """Every Silo image out of Kodi's texture cache: the library is
@@ -1042,6 +1048,7 @@ class Service(object):
         would otherwise stay."""
         kodi.log('%s: %d of Silo\'s images dropped from Kodi\'s cache'
                  % (why, kodi.forget_textures_under(self.art_prefix())))
+        self.pictures.look_again()
 
     def watch_trailers(self):
         """A trailer from a Silo-style skin's info page (silokodi.trailer_playing)

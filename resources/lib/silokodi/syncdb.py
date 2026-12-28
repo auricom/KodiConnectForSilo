@@ -301,6 +301,15 @@ class SyncDB(object):
     def art_kinds(self, content_id):
         return [row['kind'] for row in self._query('SELECT kind FROM art WHERE content_id = ?', (content_id,))]
 
+    def title_pictures(self, kinds):
+        """[(movie or tvshow, content id, kind of picture)] of the films and shows
+        in Kodi's library, the last added first (Kodi's ids only go up)."""
+        with self._lock:
+            return [tuple(row) for row in self._conn.execute(
+                "SELECT items.kind, items.content_id, art.kind FROM items JOIN art ON art.content_id = items.content_id "
+                "WHERE items.kind IN ('movie', 'tvshow') AND items.kodi_id IS NOT NULL AND art.kind IN (%s) "
+                "ORDER BY items.kodi_id DESC, items.content_id" % ', '.join('?' * len(kinds)), tuple(kinds))]
+
     def art(self, content_id, kind):
         rows = self._query('SELECT url FROM art WHERE content_id = ? AND kind = ?', (content_id, kind))
         return rows[0]['url'] if rows else None

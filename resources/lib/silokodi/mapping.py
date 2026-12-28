@@ -76,10 +76,15 @@ def show_path(series_id):
     return '%s%s/' % (SHOWS_PATH, quote(series_id, safe=''))
 
 
+def art_prefix(port):
+    """What every image's local address starts with."""
+    return 'http://127.0.0.1:%d/art/' % port
+
+
 def art_url(port, content_id, kind):
     """A stable local address for an image; the service resolves it to Silo's
     current signed URL, so Kodi's texture cache keeps working across days."""
-    return 'http://127.0.0.1:%d/art/%s/%s' % (port, quote(content_id, safe=''), kind)
+    return '%s%s/%s' % (art_prefix(port), quote(content_id, safe=''), kind)
 
 
 # Added to a logo's local address: the relay cuts away its empty margins (logos.py).

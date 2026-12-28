@@ -4,7 +4,8 @@
 Many logo files leave a wide clear margin round the lettering (a common size
 is 800x310 with the words in the middle quarter), so a skin that fits the
 file into a box draws the title small, and in from the margin. The relay
-answers /art/<id>/clearlogo-trimmed with the logo cut to what can be seen;
+answers /art/<id>/clearlogo-trimmed with the logo cut to what can be seen,
+and no larger than it is drawn (some files are over 1 MB, and slow to load);
 Kodi's texture cache keeps that, so each logo is cut once.
 
 Pillow does it: Kodi's own on most devices (script.module.pil), the system's
@@ -19,8 +20,8 @@ TOO_MANY = 40000000  # pixels: a picture this big isn't a logo, and would take t
 
 
 def trimmed(data):
-    """The logo in data (a picture file's bytes) cut to its lettering, as PNG
-    bytes; None when it should be served as it is."""
+    """The logo in data (a picture file's bytes) cut to its lettering and to
+    LARGEST, as PNG bytes; None when it should be served as it is."""
     try:
         from PIL import Image
     except ImportError:
@@ -32,9 +33,13 @@ def trimmed(data):
             return None
         picture = picture.convert('RGBA')
         box = picture.getchannel('A').point(lambda alpha: 255 if alpha > SEEN else 0).getbbox()
-        if not box or (box[2] - box[0] >= WORTH * width and box[3] - box[1] >= WORTH * height):
+        if not box:
             return None
-        picture = picture.crop(box)
+        margins = box[2] - box[0] < WORTH * width or box[3] - box[1] < WORTH * height
+        if not margins and width <= LARGEST[0] and height <= LARGEST[1]:
+            return None
+        if margins:
+            picture = picture.crop(box)
         picture.thumbnail(LARGEST, Image.LANCZOS)  # smaller only, keeping its shape
         out = io.BytesIO()
         picture.save(out, 'PNG')

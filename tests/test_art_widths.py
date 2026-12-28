@@ -59,8 +59,11 @@ def test_the_task_drops_silos_pictures_from_kodis_cache(store, monkeypatch):
     dropped, logged = [], []
     monkeypatch.setattr(service_module.kodi, 'forget_textures_under', lambda prefix: dropped.append(prefix) or 12)
     monkeypatch.setattr(service_module.kodi, 'log', logged.append)
-    service = bare_service(port=57578, playing=lambda: False, store=store)
+    looks = []
+    pictures = type('Pictures', (), {'look_again': lambda self: looks.append(len(dropped))})()
+    service = bare_service(port=57578, playing=lambda: False, store=store, pictures=pictures)
     service.do('dropart')
+    assert looks == [1]  # saved again (pictures.py), once the old ones are gone
     assert dropped == ['http://127.0.0.1:57578/art/']
     assert logged == ["New picture sizes: 12 of Silo's images dropped from Kodi's cache"]
 
