@@ -249,6 +249,16 @@ def test_changes_in_a_burst_make_few_rounds(world, monkeypatch):
     assert len(calls) <= 5 and calls[-1] >= 1129  # the last change isn't missed
 
 
+def test_a_change_as_kodi_starts_waits_for_home_too(world):
+    world.db.put(content_id='movie-1', kind='movie', library_id='1', kodi_id=1)
+    world.db.set_art('movie-1', {'poster': '/p'})
+    saver = pictures.Pictures(world.db, PORT, world.clock, lambda: True)
+    started, world.clock.stop_at = world.clock.now, world.clock.now + 100
+    world.clock.steps = [(started + 3, saver.look_again)]
+    saver.watch()
+    assert world.saved_at[address('movie-1', 'poster')] == started + pictures.FIRST
+
+
 def test_the_address_is_wrapped_as_kodi_wraps_it(world):
     assert pictures.save(address('series-tvdb-1:2', 'poster'))
     assert world.asked == ['http://127.0.0.1:57578/art/series-tvdb-1%3A2/poster']

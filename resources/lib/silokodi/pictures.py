@@ -76,7 +76,7 @@ class Pictures(object):
         self.monitor = monitor
         self.ready = ready
         self.due = time.time() + FIRST
-        self.began = 0  # when the last round did
+        self.began = self.due - SETTLE  # when the last round did (a change as Kodi starts waits for FIRST too)
         self.changed = False  # titles or their pictures changed: look again now
         self.failures = {}  # address -> times it failed
 
