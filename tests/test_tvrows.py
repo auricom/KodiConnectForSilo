@@ -571,3 +571,104 @@ def test_the_tints_read_are_kept_for_recents(monkeypatch):
     monkeypatch.setattr(tvrows, 'read', lambda location, timeout=60: '{"a7f1b746": "FF33365D"}')
     assert tvrows.picture_tints('http://playlist.example:8097/live.m3u') == {'a7f1b746': 'FF33365D'}
     assert tvrows.TINTS == {'a7f1b746': 'FF33365D'}
+
+
+# ----- the server's whole matches (highlights.matches) -----
+
+CATCH_NOW = datetime.datetime(2026, 12, 28, 21, 0, tzinfo=UTC)
+CATCH_CHANNELS = {'Sport One': {'label': 'Sport One', 'channelid': 1, 'hasarchive': True, 'icon': 'one.png'}}
+
+
+def served(title, hours, name='Match Network', live=False):
+    """A match on name that ended hours ago, as the server lists it."""
+    stop = int(CATCH_NOW.timestamp() - hours * 3600)
+    return {'id': '%s-%d' % (name.lower().replace(' ', '-'), stop - 7200), 'title': 'Premier League Soccer : ' + title,
+            'channel': name, 'start': stop - 7200, 'stop': stop, 'live': live, 'desc': 'd', 'icon': 'm.jpg',
+            'logo': 'm.png', 'kind': 'match', 'url': '/x.ts'}
+
+
+def aired(title, hours, name='Sport One', live=True):
+    stop = CATCH_NOW - datetime.timedelta(hours=hours)
+    return {'name': name, 'title': title, 'desc': '', 'start': stop - datetime.timedelta(hours=2), 'stop': stop,
+            'icon': '', 'live': live}
+
+
+def test_same_fixture():
+    assert tvrows.same_fixture('Premier League Soccer : Leeds United vs. Manchester City', 'Leeds v Man City')
+    assert tvrows.same_fixture('Leeds v Man City', 'Manchester City v Leeds')
+    assert not tvrows.same_fixture('Leeds v Man City', 'Leeds v Fulham')
+    assert not tvrows.same_fixture('Leeds v Man City', 'Premier League Live')
+
+
+def test_the_servers_matches_are_my_teams_one_each():
+    found = [served('Leeds United vs. Fulham', 3), served('Leeds United vs. Fulham', 9),
+             served('Leeds United vs. Fulham', 30, 'Other Network', live=True), served('Everton vs. Arsenal', 1),
+             served('Leeds United vs. Hull City', 50), served('Leeds United vs. Hull City', -1),
+             served('Leeds United vs. Chelsea', 5), served('Leeds United vs. Chelsea', 20)]
+    made = tvrows.server_matches(found, ['Leeds United'], CATCH_NOW)
+    assert [(m['title'], m['name'], (CATCH_NOW - m['stop']).total_seconds() / 3600) for m in made] == [
+        ('Leeds United vs. Chelsea', 'Match Network', 5),        # its latest showing
+        ('Leeds United vs. Fulham', 'Other Network', 30)]        # as it was live, though repeated since
+    assert tvrows.server_matches(found, [], CATCH_NOW) == []
+
+
+def test_the_servers_matches_in_both_rows():
+    """In Catch up for as long as the server has them (a listed channel's matches: 24 h), and with My teams'."""
+    matches = tvrows.server_matches([served('Leeds United vs. Fulham', 30, live=True)], ['Leeds United'], CATCH_NOW)
+    ended = [aired('Hull v Burnley', 2), aired('Hull v Burnley', 30)]
+    for cards in (tvrows.catchup(ended, CATCH_CHANNELS, [], CATCH_NOW, matches)[1:],
+                  tvrows.team_catchup(ended, CATCH_CHANNELS, ['Leeds United'], CATCH_NOW, matches)):
+        assert [c['card.title'] for c in cards] == ['Leeds United vs. Fulham']
+        assert cards[0]['tv.play'] == ('plugin://plugin.video.kodiconnectforsilo/?mode=highlights&id=match-network-%d'
+                                       % (CATCH_NOW.timestamp() - 32 * 3600))
+        assert (cards[0]['tv.logo'], cards[0]['art.landscape'], cards[0]['hero.meta']) == ('m.png', 'm.jpg', 'Match Network')
+
+
+def test_a_listed_channels_showing_comes_first():
+    matches = tvrows.server_matches([served('Leeds United vs. Manchester City', 3)], ['Leeds United'], CATCH_NOW)
+    teams = ['Leeds United', 'Leeds']
+    for cards in (tvrows.catchup([aired('Leeds v Man City', 3)], CATCH_CHANNELS, [], CATCH_NOW, matches),
+                  tvrows.team_catchup([aired('Leeds v Man City', 3)], CATCH_CHANNELS, teams, CATCH_NOW, matches)):
+        assert [c['tv.play'].split('mode=')[1].split('&')[0] for c in cards] == ['play_catchup']
+    # Highlights aren't the match, nor is a channel without catch-up any help: both are shown, or the server's.
+    highlight = aired('Leeds v Man City Highlights', 1, live=False)
+    assert len(tvrows.team_catchup([highlight], CATCH_CHANNELS, teams, CATCH_NOW, matches)) == 2
+    without = {'Sport One': dict(CATCH_CHANNELS['Sport One'], hasarchive=False)}
+    cards = tvrows.catchup([aired('Leeds v Man City', 3)], without, [], CATCH_NOW, matches)
+    assert ['mode=highlights' in c['tv.play'] for c in cards] == [True]
+
+
+def test_gather_takes_only_the_matches_from_the_servers_channels(monkeypatch):
+    """Listed around a match, such a channel is in Kodi and in the guide: its other programmes stay out of
+    Catch up, recently watched or not."""
+    from resources.lib.silokodi import channels as store, highlights, kodi
+    now = datetime.datetime.now(UTC).replace(microsecond=0)
+
+    def stamp(hours):
+        return (now + datetime.timedelta(hours=hours)).strftime('%Y%m%d%H%M%S +0000')
+    playlist = ('#EXTM3U\n#EXTINF:-1 tvg-id="m" group-title="US" catchup-days="2",Match Network\nu\n'
+                '#EXTINF:-1 tvg-id="o" group-title="UK" catchup-days="2",Sport One\nu\n')
+    guide = '<tv>%s</tv>' % ''.join(
+        '<programme start="%s" stop="%s" channel="%s"><title>%s</title></programme>' % (stamp(a), stamp(b), c, t)
+        for a, b, c, t in ((-3, -2, 'm', 'Detectives'), (-2, -1, 'm', 'Leeds United v Fulham'), (-2, -1, 'o', 'Snooker')))
+    watched = now.timestamp() - 600
+    monkeypatch.setattr(tvrows, 'kodi_channels', lambda: [
+        {'label': name, 'channelid': n, 'hasarchive': True, 'icon': '', 'lastplayed': watched}
+        for n, name in enumerate(('Match Network', 'Sport One'), 1)])
+    monkeypatch.setattr(tvrows, 'playing_channel', lambda: None)
+    monkeypatch.setattr(tvrows, 'sources', lambda data: ('list', 'guide'))
+    monkeypatch.setattr(tvrows, 'read', lambda location, timeout=60: (playlist if location == 'list' else guide).encode())
+    monkeypatch.setattr(tvrows, 'keep_facts', lambda text: None)
+    monkeypatch.setattr(tvrows, 'sports', lambda *a: ([], [], []))
+    monkeypatch.setattr(store, 'load_previews', lambda *a: {})
+    monkeypatch.setattr(store, 'leave_off_guide', lambda *a: {})
+    monkeypatch.setattr(kodi, 'set_property', lambda *a: None)
+    start = int(now.timestamp()) - 7200
+    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': ['Match Network'], 'matches': [
+        {'id': 'match-network-%d' % start, 'title': 'Leeds United v Fulham', 'channel': 'Match Network', 'start': start,
+         'stop': start + 3600, 'live': True, 'url': '/x.ts'}]})
+    cards = tvrows.gather(['Leeds United'])[tvrows.CATCHUP_ROW]
+    assert sorted(c['card.title'] for c in cards) == ['Leeds United v Fulham', 'Snooker']
+    monkeypatch.setattr(highlights, 'matches', lambda server=None: {})  # no such server: as before
+    cards = tvrows.gather(['Leeds United'])[tvrows.CATCHUP_ROW]
+    assert 'Detectives' in [c['card.title'] for c in cards]

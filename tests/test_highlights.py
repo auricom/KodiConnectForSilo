@@ -153,3 +153,36 @@ def test_play_the_kept_file(monkeypatch):
     assert item.settings == {'path': played[0], 'mime': 'video/mp2t', 'lookup': False}
     assert highlights.play('gone', 'http://playlist.example:8097') is False
     assert told == ['string 30312'] and len(played) == 1
+
+
+MATCH = {'id': 'match-network-1766952000', 'title': 'Premier League Soccer : Leeds United vs. Fulham', 'kind': 'match',
+         'channel': 'Match Network', 'start': 1766952000, 'stop': 1766959200, 'live': False, 'desc': 'Leeds host Fulham.',
+         'icon': 'http://playlist.example:8097/img/x.jpg', 'logo': 'http://logos.example/m.png', 'until': 1767124800,
+         'url': '/catchup/match-network-1766952000.ts'}
+
+
+def test_the_servers_matches(monkeypatch):
+    """Its whole matches, played from catch-up: none from a server without them, nor from an answer that isn't one."""
+    said = []
+    monkeypatch.setattr(highlights.kodi, 'log_warning', said.append)
+
+    def answers(body, status=200):
+        monkeypatch.setattr(highlights.requests, 'get', lambda url, timeout: Reply(body, status))
+        return highlights.matches('http://playlist.example:8097')
+    broken = [{'id': 'no-url'}, 'junk', dict(MATCH, stop=None), dict(MATCH, title='')]
+    assert answers(json.dumps({'channels': ['Match Network', 5], 'matches': [MATCH] + broken})) == {
+        'channels': ['Match Network'], 'matches': [MATCH]}
+    assert answers('nope', 404) == {} and not said  # an older server: nothing to warn of
+    assert answers('[]') == {} and answers('{}') == {'channels': [], 'matches': []}
+    assert answers('nope', 500) == {} and len(said) == 1
+    assert highlights.matches('') == {}
+
+
+def test_an_item_is_highlights_or_a_match(monkeypatch):
+    monkeypatch.setattr(highlights, 'listing', lambda server=None: KEPT)
+    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': [], 'matches': [MATCH]})
+    assert highlights.item(KEPT[1]['id']) is KEPT[1]
+    assert highlights.item(MATCH['id']) is MATCH
+    assert highlights.item('gone') is None and highlights.item('') is None
+    monkeypatch.setattr(highlights, 'matches', lambda server=None: {})
+    assert highlights.item(MATCH['id']) is None

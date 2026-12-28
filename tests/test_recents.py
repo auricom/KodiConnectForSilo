@@ -189,6 +189,27 @@ def test_kept_highlights_and_not_goals_in_a_row(monkeypatch, tmp_path):
     assert tracker.last is None
 
 
+def test_a_whole_match_from_the_servers_catch_up(monkeypatch, tmp_path):
+    """Kept as highlights are, shown as catch-up, and gone when the server's catch-up drops it."""
+    where, clock = str(tmp_path / 'recents.json'), Clock()
+    match = {'id': 'match-network-%d' % (NOW - 7200), 'title': 'Leeds United v Fulham', 'channel': 'Match Network',
+             'kind': 'match', 'start': NOW - 7200, 'until': NOW + 86400, 'icon': 'leeds.jpg', 'desc': 'Leeds host Fulham.'}
+    item = {'type': 'unknown', 'file': 'http://playlist.example:8097/catchup/%s.ts' % match['id'], 'title': 'x'}
+    Kodi(monkeypatch, item, times={'time': {'minutes': 50}, 'totaltime': {'hours': 2}})
+    monkeypatch.setattr(highlights, 'listing', lambda server=None: [])
+    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': ['Match Network'], 'matches': [match]})
+    tracker = recents.Tracker(where, clock)
+    tracker.sample()
+    clock.at += 60
+    tracker.sample()
+    play = recents.load(where)['plays']['highlights:' + match['id']]
+    assert (play['title'], play['position'], play['total']) == ('Leeds United v Fulham', 3000, 7200)
+    card = recents.play_card('highlights:' + match['id'], play, NOW + 60)
+    assert card['tv.tag'] == recents.CATCH_UP_TAG and card['card.title'] == 'Leeds United v Fulham'
+    assert card['art.landscape'] == 'leeds.jpg' and card['plot'] == 'Leeds host Fulham.'
+    assert not recents.gone(play, NOW + 60) and recents.gone(play, NOW + 86400 - recents.GONE_EARLY)
+
+
 def test_places_count_once_open_a_few_seconds(monkeypatch, tmp_path):
     where, clock = str(tmp_path / 'recents.json'), Clock()
     fake = Kodi(monkeypatch, None, conditions={'Window.IsVisible(1187)', 'Window.IsVisible(1186)'})

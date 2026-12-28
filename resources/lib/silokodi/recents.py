@@ -64,7 +64,7 @@ CATCHUP_DAYS = 8  # days back a catch-up's picture can be from (moments.FORGET's
 GONE_EARLY = 300  # seconds before a channel's catch-up drops a programme that its card goes
 GUIDE_KEEP = 600  # seconds a channel's guide is kept for finding what its catch-up shows
 PLACE_AFTER = 3  # seconds a place shows before it counts as opened
-HIGHLIGHT_FILE = re.compile(r'/highlights/([A-Za-z0-9._-]+)\.ts(?:$|[?#])')
+HIGHLIGHT_FILE = re.compile(r'/(?:highlights|catchup)/([A-Za-z0-9._-]+)\.ts(?:$|[?#])')
 # Skyline's caption tags (build_home.py TV_TAGS): where a programme comes from.
 CATCH_UP_TAG, HIGHLIGHTS_TAG, IPLAYER_TAG = 'CATCH UP', 'HIGHLIGHTS', 'iPLAYER'
 # The hero's wash for a card whose picture has no colour (an iPlayer
@@ -145,7 +145,9 @@ def gone(entry, now, days=None):
     """Whether a catch-up programme can't be played any more: its catch-up
     opens at its start, which is further back than its channel keeps (days:
     {channel name: days}, tvrows.ARCHIVE_DAYS; CATCHUP_DAYS for a channel the
-    playlist says nothing of)."""
+    playlist says nothing of), or the server's time for one of its matches."""
+    if entry.get('until'):
+        return now >= entry['until'] - GONE_EARLY
     if entry.get('kind') != 'catchup':
         return False
     keeps = (days or {}).get(entry.get('channel')) or CATCHUP_DAYS
@@ -312,7 +314,8 @@ class Tracker(object):
                 'plot': programme['plot']}
 
     def highlights_playing(self, item, player_id):
-        """The playlist server's kept highlights (not Goals in a row's clips)."""
+        """The playlist server's kept highlights (not Goals in a row's clips), or a
+        whole match it plays from catch-up (highlights.matches)."""
         found = HIGHLIGHT_FILE.search(item.get('file') or '')
         if not found or '-goal-' in found.group(1):
             return None
@@ -323,14 +326,17 @@ class Tracker(object):
             return None
         if item_id not in self.kept:
             from . import highlights
-            self.kept[item_id] = next((k for k in highlights.listing() if k.get('id') == item_id), {})
+            self.kept[item_id] = highlights.item(item_id) or {}
         kept = self.kept[item_id]
         from .tvrows import channel_logo
         channel = kept.get('channel') or ''
-        return {'kind': 'highlights', 'id': item_id, 'title': kept.get('title') or item.get('title') or '',
-                'channel': channel, 'logo': channel_logo(channel) if channel else '',
-                'aired': kept.get('start') or 0, 'replay': kept.get('kind') == 'replay',
-                'position': player_seconds(times.get('time')), 'total': total}
+        entry = {'kind': 'highlights', 'id': item_id, 'title': kept.get('title') or item.get('title') or '',
+                 'channel': channel, 'logo': (channel_logo(channel) if channel else '') or kept.get('logo') or '',
+                 'aired': kept.get('start') or 0, 'replay': kept.get('kind') == 'replay',
+                 'position': player_seconds(times.get('time')), 'total': total}
+        if kept.get('kind') == 'match':
+            entry.update(match=True, art=kept.get('icon') or '', plot=kept.get('desc') or '', until=kept.get('until') or 0)
+        return entry
 
     def note(self, entry, now):
         """Keep a play's place (saved as it moves on SAVE_STEP); a play
@@ -449,7 +455,7 @@ def play_card(key, entry, now):
     else:
         aired = entry.get('aired') or 0
         when = '%s %s' % (day_name(aired, now), kodi.clock(aired)) if aired else ''
-        tag = HIGHLIGHTS_TAG
+        tag = CATCH_UP_TAG if entry.get('match') else HIGHLIGHTS_TAG
         if entry.get('replay'):
             title = '%s (replay)' % title
     sub = channel  # the time left is the caption's last line

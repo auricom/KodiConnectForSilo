@@ -52,6 +52,40 @@ def listing(server=None):
     return [k for k in found if isinstance(k, dict) and k.get('id') and k.get('url')] if isinstance(found, list) else []
 
 
+def matches(server=None):
+    """The whole matches the server can play from the catch-up of channels it only
+    lists around their matches (its /matches.json): {'channels': [their names],
+    'matches': [as listing()'s, kind match, with 'stop', 'desc', 'live', 'icon',
+    'logo' and 'until' (when the catch-up drops it)], newest first}; {} without
+    them (no server, or one that has none)."""
+    from . import multiview
+    server = multiview.server_address() if server is None else server
+    if not server:
+        return {}
+    try:
+        reply = requests.get(server + '/matches.json', timeout=TIMEOUT)
+        if reply.status_code == 404:  # a server without them
+            return {}
+        reply.raise_for_status()
+        found = reply.json()
+    except (requests.RequestException, ValueError) as error:
+        kodi.log_warning('Matches: no answer from the playlist server: %s' % error)
+        return {}
+    if not isinstance(found, dict):
+        return {}
+    return {'channels': [name for name in found.get('channels') or [] if isinstance(name, str)],
+            'matches': [m for m in found.get('matches') or [] if isinstance(m, dict) and m.get('id') and m.get('url')
+                        and m.get('title') and isinstance(m.get('start'), int) and isinstance(m.get('stop'), int)]}
+
+
+def item(item_id, server=None):
+    """Kept highlights, or a whole match (matches()), by id; None when it's gone."""
+    if not item_id:
+        return None
+    found = next((k for k in listing(server) if k.get('id') == item_id), None)
+    return found or next((m for m in matches(server).get('matches') or [] if m['id'] == item_id), None)
+
+
 def find(kept, home_words, away_words, kickoff):
     """A match's highlights among kept: both its sides named in the title, aired
     after its kick-off (within AFTER); the first aired, or None."""
@@ -66,31 +100,32 @@ def play_url(item_id):
 
 
 def play(item_id, server=None, start=0):
-    """Watch highlights: the kept file from its start (or start seconds in:
-    Recents' Resume), the Sports windows closed."""
+    """Watch highlights, or a Catch up card's match: the server's file from its start
+    (or start seconds in: Recents' Resume), the Sports windows closed."""
     import xbmc
     import xbmcgui
     from . import multiview
     from .moments import SPORTS_WINDOWS
     server = multiview.server_address() if server is None else server
-    item = next((k for k in listing(server) if k.get('id') == item_id), None) if item_id else None
-    if not item:
+    found = item(item_id, server)
+    if not found:
         kodi.notify(kodi.string(NOT_KEPT))
         return False
     for window in SPORTS_WINDOWS:
         xbmc.executebuiltin('Dialog.Close(%d)' % window)
-    address = server + item['url']
-    aired = time.strftime('%a %d %b, %H:%M', time.localtime(item.get('start') or 0))
-    listitem = xbmcgui.ListItem(item.get('title') or '', offscreen=True)
+    address = server + found['url']
+    aired = time.strftime('%a %d %b, %H:%M', time.localtime(found.get('start') or 0))
+    title, kind = found.get('title') or '', found.get('kind')
+    listitem = xbmcgui.ListItem(title, offscreen=True)
     listitem.setPath(address)
     listitem.setMimeType('video/mp2t')
     listitem.setContentLookup(False)
     if start > 0:
         listitem.setProperty('StartOffset', '%.3f' % start)
     tag = listitem.getVideoInfoTag()
-    tag.setTitle('%s: %s' % (item.get('title') or '', 'highlights' if item.get('kind') == 'highlights' else 'replay'))
-    tag.setPlot('%s, %s' % (item.get('channel') or '', aired))
-    kodi.log('Highlights: playing %s (%s)%s' % (item.get('id'), item.get('channel'), ' from %d s' % start if start > 0 else ''))
+    tag.setTitle(title if kind == 'match' else '%s: %s' % (title, 'highlights' if kind == 'highlights' else 'replay'))
+    tag.setPlot('%s, %s' % (found.get('channel') or '', aired))
+    kodi.log('Highlights: playing %s (%s)%s' % (found.get('id'), found.get('channel'), ' from %d s' % start if start > 0 else ''))
     xbmc.Player().play(address, listitem)
     return True
 

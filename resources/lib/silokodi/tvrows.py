@@ -704,22 +704,67 @@ def catchup_card(entry, channel, now):
     span = '%s %s – %s' % (day, kodi.clock(local), kodi.clock(entry['stop'].astimezone()))
     sub = '%s · %s' % (channel.get('label') or '', span)
     art = entry.get('icon') or ''
+    play = entry.get('play') or '%s?mode=play_catchup&channel=%s&start=%d' % (  # play: a server_matches() one's
+        PLUGIN, channel.get('channelid'), int(entry['start'].timestamp()))
     return {'type': 'tv', 'label': title, 'card.title': title, 'card.sub': sub, 'card.wide_sub': sub,
             'hero.title': title, 'hero.meta': channel.get('label') or '',
             'hero.facts': '  ·  '.join(part for part in (channel.get('label') or '', span) if part),
             'plot': entry.get('desc') or '', 'percent': '', 'left': 'Catch up',
-            'art.landscape': art, 'art.fanart': art, 'tv.logo': channel.get('icon') or '',
-            'tv.play': '%s?mode=play_catchup&channel=%s&start=%d' % (PLUGIN, channel.get('channelid'),
-                                                                     int(entry['start'].timestamp()))}
+            'art.landscape': art, 'art.fanart': art, 'tv.logo': channel.get('icon') or '', 'tv.play': play}
 
 
-def team_catchup(ended, channels, teams, now):
+def same_fixture(one, other):
+    """Whether two titles are the same match, however each names its sides ("Premier
+    League Soccer : Leeds United vs. Manchester City", "Leeds v Man City")."""
+    from .sportshub import words
+    pairs = []
+    for title in (one, other):
+        parts = FIXTURE.split(clean(title), 1)
+        if len(parts) < 2:
+            return False
+        pairs.append((words(parts[0]), words(parts[-1])))
+    (home, away), (first, second) = pairs
+    return bool(home & first and away & second or home & second and away & first)
+
+
+def server_matches(found, teams, now):
+    """My teams' whole matches on the channels the playlist's server lists only
+    around their matches (found: highlights.matches()'s 'matches'), which Kodi has no
+    channel for once they're over: as programmes()' ended ones, each with its own
+    play address and logo. One a match, however often repeated: as it was shown
+    live, else its latest showing; newest first."""
+    from . import highlights
+    picks = []
+    for match in sorted(found, key=lambda m: (not m.get('live'), -m['stop'])):
+        start, stop = (datetime.datetime.fromtimestamp(match[key], datetime.timezone.utc) for key in ('start', 'stop'))
+        if not now - TEAM_BACK <= stop <= now or not any(mentions(match['title'], t, teams) for t in teams) \
+                or any(same_fixture(match['title'], pick['title']) for pick in picks):
+            continue
+        picks.append({'name': match.get('channel') or '', 'title': clean(match['title']), 'desc': match.get('desc') or '',
+                      'start': start, 'stop': stop, 'icon': match.get('icon') or '', 'live': True,
+                      'logo': match.get('logo') or '', 'play': highlights.play_url(match['id'])})
+    return sorted(picks, key=lambda e: e['stop'], reverse=True)
+
+
+def not_shown(matches, entries):
+    """The server_matches() that none of the guide's (entries) is: a channel in Kodi's list comes first."""
+    return [m for m in matches if not any(same_fixture(m['title'], e['title']) for e in entries
+                                          if e.get('live') and not HIGHLIGHTS.search(e['title']))]
+
+
+def ended_card(entry, archive, now):
+    """An ended programme's card: its channel's, or a server_matches() one's own."""
+    channel = {'label': entry['name'], 'icon': entry.get('logo')} if entry.get('play') else archive[entry['name']]
+    return catchup_card(entry, channel, now)
+
+
+def team_catchup(ended, channels, teams, now, matches=()):
     """My teams' catch-up cards: the matches (shown live) and highlights
     that mentioned a team (title or description, as its live cards) and
     ended within TEAM_BACK, on a channel with catch-up; not archive replays
     or filler. A programme shown more than once (highlights' repeats, a
     match's feeds) is one card, its latest showing on its best feed; newest
-    first, at most TEAM_CATCHUP."""
+    first, at most TEAM_CATCHUP. matches: server_matches()."""
     archive = {name: c for name, c in channels.items() if c.get('hasarchive')}
     mine = [e for e in ended if e['name'] in archive and now - e['stop'] <= TEAM_BACK and not LEAD_IN.match(e['title'])
             and (e.get('live') or HIGHLIGHTS.search(e['title']))
@@ -730,14 +775,16 @@ def team_catchup(ended, channels, teams, now):
         best = min((e for e in match['entries'] if latest - e['start'] <= MATCH_WINDOW),
                    key=lambda e: (feed_rank(e['name']), e['name']))
         picks.append(dict(best, title=match['title'] or best['title']))
+    picks += not_shown(matches, mine)
     picks.sort(key=lambda e: e['stop'], reverse=True)
-    return [catchup_card(e, archive[e['name']], now) for e in picks[:TEAM_CATCHUP]]
+    return [ended_card(e, archive, now) for e in picks[:TEAM_CATCHUP]]
 
 
-def catchup(ended, channels, recent, now):
+def catchup(ended, channels, recent, now, matches=()):
     """The Catch up row: live matches that ended within SPORT_BACK (one card a
     match, its best feed with catch-up), then what the recent channels showed
-    within RECENT_BACK; only on channels with catch-up, newest first."""
+    within RECENT_BACK; only on channels with catch-up, newest first. matches:
+    server_matches(), for as long as the server has them."""
     archive = {name: c for name, c in channels.items() if c.get('hasarchive')}
     picks = []
     sport = [e for e in ended if e.get('live') and e['name'] in archive and now - e['stop'] <= SPORT_BACK]
@@ -747,13 +794,14 @@ def catchup(ended, channels, recent, now):
     recent_names = [c.get('label') for c in recent if c.get('label') in archive][:RECENT_CATCHUP]
     picks += [e for e in ended if e['name'] in recent_names and now - e['stop'] <= RECENT_BACK
               and not e.get('live')]
+    picks += not_shown(matches, sport)
     seen, cards = set(), []
     for entry in sorted(picks, key=lambda e: e['stop'], reverse=True):
         key = (entry['name'], int(entry['start'].timestamp()))
         if key in seen:
             continue
         seen.add(key)
-        cards.append(catchup_card(entry, archive[entry['name']], now))
+        cards.append(ended_card(entry, archive, now))
     return cards[:CARDS]
 
 
@@ -845,11 +893,12 @@ def upcoming_matches(entries, now, groups=None, ahead=UPCOMING_AHEAD):
 
 
 def rows(channel_list, entries, teams, now, reminded=(), pictures=None, known=(), fixtures=(),
-         unknown='channel not known yet', leagues=(), groups=None, ended=(), removed=None):
+         unknown='channel not known yet', leagues=(), groups=None, ended=(), removed=None, matches=()):
     """{row: [card]} for the TV page. known: TheSportsDB's teams (theirs and
     the viewer's); fixtures: [(team, fixture)], the viewer's teams' next ones,
     a card each until the guide lists them. groups: {channel name: its
-    playlist group}, for the group rows (group_rows); TITLES: their titles."""
+    playlist group}, for the group rows (group_rows); TITLES: their titles.
+    matches: server_matches()."""
     pictures = pictures or {}
     channels = {c.get('label'): c for c in channel_list if not c.get('hidden')}
     window = MATCH_WINDOW.total_seconds()
@@ -881,9 +930,9 @@ def rows(channel_list, entries, teams, now, reminded=(), pictures=None, known=()
         if (groups or {}).get(channel.get('label')) == MATCH_DAY:
             card = match_day_card(card)
         return dict(card, **{'tv.recent': str(channel.get('channelid'))})
-    team_cards += team_catchup(ended, channels, teams, now) if teams else []
+    team_cards += team_catchup(ended, channels, teams, now, matches) if teams else []
     out = {TEAMS_ROW: team_cards[:CARDS], RECENT_ROW: [recent_card(c) for c in recent[:CARDS]],
-           CATCHUP_ROW: catchup(ended, channels, recent, now)}
+           CATCHUP_ROW: catchup(ended, channels, recent, now, matches)}
     out[UPCOMING_ROW] = upcoming(entries, channels, now, reminded, known, leagues, groups)
     cards, titles = group_rows(channels, groups, now, pictures, known, leagues)
     out.update(cards)
@@ -1002,12 +1051,15 @@ def gather(teams, reminded=(), now=None):
         keep_facts(text)
         kodi.set_property('tv.uhd', playlist_uhd(text))
         entries = programmes(read(guide), names, now, pictures, ended)
+    from . import highlights
+    served = highlights.matches()  # around a match those channels are in the guide too: only the matches from them
+    ended = [e for e in ended if e['name'] not in (served.get('channels') or ())]
     from .sportsdb import CACHE as SPORTSDB_FILE  # the Sports page's club channels share it
     known, fixtures, leagues = sports(teams, now, os.path.join(kodi.profile_dir(), SPORTSDB_FILE))
     removed = channel_store.leave_off_guide(
         channel_list, {c.get('channelid'): c.get('lastplayed') for c in channel_list}, playing, now.timestamp())
     cards = rows(channel_list, entries, teams, now, reminded, pictures, known, fixtures, kodi.string(30228), leagues,
-                 groups, ended, removed)
+                 groups, ended, removed, server_matches(served.get('matches') or [], teams, now))
     add_tints(cards, picture_tints(playlist))
     return cards
 
