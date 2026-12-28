@@ -242,6 +242,11 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.80.0 (2026-12-28)
+- **Logos:** many logo files have a wide empty margin round the lettering, which made a title's logo small and set it in
+  from the text under it. Logos are now cut to what can be seen before Kodi keeps them. Pillow does it
+  (`script.module.pil`, an optional dependency); without it, or for a picture it can't read, a logo shows as before.
+
 ### v0.79.0 (2026-12-27)
 - Fixes and internal changes.
 
