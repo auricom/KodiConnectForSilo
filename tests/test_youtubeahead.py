@@ -21,6 +21,7 @@ class Box(object):
         self.asks = {'whos_watching': False, 'open_tv_on_launch': False}  # None: no such add-on
         self.kept, self.fetched, self.listed, self.saved, self.log = {}, [], [], [], []
         self.version = 1  # of YouTube's Home
+        self.same_first = False  # each row starts with the same video in every version
         self.free = 50 * 1024 ** 3
         self.menu = ['search', 'browse/?id=FEtopics&title=Home', 'browse/?id=FEsubscriptions&title=Subscriptions']
         self.on_save = lambda: None
@@ -56,13 +57,18 @@ class Box(object):
             if self.now - self.kept.get(page, (0, 0))[0] > TTL:
                 self.kept[page] = (self.now, self.version)
                 self.fetched.append((page, self.now))
-            files = [{'filetype': 'directory', 'file': '%sshelf/?src=%s-%d-%d' % (MENU, page, self.kept[page][1], row)}
-                     for row in range(1, 14)]
+            # As the add-on does: a row's address is its number, whatever is in it; its picture is its first video's.
+            files = [{'filetype': 'directory', 'file': '%sshelf/?src=%s&i=%d' % (MENU, page, row),
+                      'art': {'thumb': self.picture(page, row, 1)}} for row in range(1, 14)]
         else:
-            row = address.split('src=')[1]
-            files = [{'filetype': 'file', 'file': 'v', 'art': {
-                'thumb': 'image://https%%3a%%2f%%2fi.example%%2f%s-%d.jpg/' % (row, tile)}} for tile in range(1, 9)]
+            page, row = address.split('src=')[1].split('&i=')
+            files = [{'filetype': 'file', 'file': 'v', 'art': {'thumb': self.picture(page, int(row), tile)}}
+                     for tile in range(1, 9)]
         return {'files': files[:end]}
+
+    def picture(self, page, row, tile):
+        version = 1 if tile == 1 and self.same_first else self.kept[page][1]
+        return 'image://https%%3a%%2f%%2fi.example%%2f%s-%d-%d-%d.jpg/' % (page, version, row, tile)
 
     def save(self, address):
         self.saved.append(address)
@@ -162,6 +168,15 @@ def test_the_first_tiles_pictures_are_saved_once_a_page(box):
     box.version = 2
     box.run(600)
     assert box.saved[len(first):] == [address.replace('FEtopics-1-', 'FEtopics-2-') for address in first]
+
+
+def test_a_page_whose_rows_start_as_before_has_its_pictures_saved_too(box):
+    box.same_first = True
+    box.run(300)
+    del box.saved[:]
+    box.version = 2
+    box.run(youtubeahead.KEPT + 60)
+    assert 'https://i.example/FEtopics-2-1-2.jpg' in box.saved
 
 
 def test_pictures_stop_as_something_plays_and_come_at_the_next_look(box):

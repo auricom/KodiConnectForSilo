@@ -26,6 +26,7 @@ HOME = MENU + 'browse/?id=FEtopics'  # what its screen opens on, unless its menu
 QUESTIONS = ('whos_watching', 'open_tv_on_launch')  # its settings that make listing the menu open something
 FIRST = 15  # seconds after a start: Home has its own rows to load
 AGAIN = 60  # seconds between looks
+KEPT = 600  # seconds the add-on keeps a page
 REST = 60  # seconds since the remote was used: nobody is about to open it
 LATELY = 14 * 86400  # opened within this
 AFTER_FAILURE = 1800  # until the next look when no page came (the add-on says so on screen); doubles...
@@ -66,7 +67,7 @@ class YouTubeAhead(object):
         self.wait = AFTER_FAILURE  # after the next failure
         self.failed = False
         self.opened = False  # its screen is open, or was since the last look
-        self.rows = None  # the first rows' addresses whose pictures are saved
+        self.saved = None, 0  # the first rows as they were when their pictures were saved, and when
 
     def watch(self):
         """The thread."""
@@ -108,9 +109,12 @@ class YouTubeAhead(object):
             self.wait = min(self.wait * 2, AT_MOST)
             return
         self.due, self.wait = time.time() + AGAIN, AFTER_FAILURE
-        addresses = [row.get('file') for row in rows]
-        if addresses != self.rows and self.save_pictures(rows):
-            self.rows = addresses
+        # A row's address is only its number, but it has its first video's
+        # picture; a new page whose rows start as the last did is told by time.
+        looks = [(row.get('file'), row.get('label'), (row.get('art') or {}).get('thumb')) for row in rows]
+        now = time.time()
+        if (looks != self.saved[0] or now - self.saved[1] > KEPT) and self.save_pictures(rows):
+            self.saved = looks, now
 
     def save_pictures(self, rows):
         """The first tiles' pictures into Kodi's cache; whether it got through
