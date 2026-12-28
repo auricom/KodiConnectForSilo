@@ -169,9 +169,10 @@ def playlist_uhd(text):
     """The channels an M3U playlist plays in UHD (the playlist server marks
     them realtime="false", as Kodi passes their audio through), as
     "|Sky Sports Main Event|Sky Sports F1|": Skyline's guide shows UHD for
-    them, else HD (String.Contains with the channel's name)."""
+    them, else HD (String.Contains with the channel's name). One marked so
+    only for its sound (an HD channel in 5.1) has uhd="no" too."""
     names = [line.rpartition(',')[2].strip() for line in text.splitlines()
-             if line.startswith('#EXTINF') and 'realtime="false"' in line]
+             if line.startswith('#EXTINF') and 'realtime="false"' in line and 'uhd="no"' not in line]
     return '|%s|' % '|'.join(n for n in names if n) if any(names) else ''
 
 

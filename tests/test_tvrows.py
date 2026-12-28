@@ -517,6 +517,9 @@ def test_uhd_channels_and_lengths():
     text = ('#EXTM3U\n#EXTINF:-1 realtime="false" tvg-id="a" group-title="S",Sky Sports Main Event\nhttp://x\n'
             '#EXTINF:-1 tvg-id="b" group-title="S",Sky Sports Golf\nhttp://y\n')
     assert tvrows.playlist_uhd(text) == '|Sky Sports Main Event|'
+    # An HD channel marked so for its 5.1 sound isn't one.
+    assert tvrows.playlist_uhd(text + '#EXTINF:-1 realtime="false" uhd="no" tvg-id="c" group-title="S",Films in 5.1\n'
+                               'http://z\n') == '|Sky Sports Main Event|'
     assert tvrows.playlist_uhd('#EXTM3U\n') == ''
     assert [tvrows.length(s) for s in (1800, 3600, 5400, 16200)] == ['30m', '1h', '1h 30m', '4h 30m']
 
