@@ -752,7 +752,7 @@ def test_the_lists_counts_go_to_the_log_not_the_skin(writes, monkeypatch):
     monkeypatch.setattr(kodi, 'log', logged.append)
     sportshub.publish()
     assert props['hub.table.1.name'] == 'Arsenal' and not [key for key, _ in made if key.endswith('.count')]
-    assert logged[-1].startswith('Sports Hub: on TV 0, fixtures 0, results 0, table 1, highlights 0')
+    assert logged[-1].startswith('Sports Hub: on TV 0, matches 0, fixtures 0, results 0, table 1, highlights 0')
 
 
 def test_the_match_centre_publishes_only_what_the_skin_reads(monkeypatch):

@@ -7,6 +7,9 @@ Sports button (open_hub(full)), the viewer's next match beside it. Its tabs:
   clock for a football match it knows, the one playing left out), then what
   it shows live in the next ONTV_AHEAD (OK sets or removes a reminder: the
   TV page's, tvrows.toggle_reminder).
+- Matches (the Sports page's alone): every match of the main team's league, a
+  match day at a time (match_days): its score, clock and scorers, or its
+  kick-off and channel; OK opens its match centre.
 - Fixtures: the viewer's teams' next matches (ESPN), each's channel once the
   guide lists it; OK sets or removes its reminder, or watches it when on.
 - Results: the viewer's teams' last matches (the add-on's TV teams setting),
@@ -40,6 +43,11 @@ TEAM_TTL = 30 * 86400
 MISS_TTL = 86400
 PAUSE = 300  # a failed call: no more for this long
 REFRESH = 30  # the service's, while the panel is open
+MONTH_TTL = 3600  # the league's month of matches; a day with one under way is asked for by itself each SCORES_TTL
+# Skyline's places for the Matches tab: its days (EARLIER match days, then today's or the next, the
+# place the page opens on, then the days after it) and a day's matches.
+DAYS, EARLIER, DAY_MATCHES = 8, 2, 12
+ON_TV_LIST, DAY_LIST, MATCH_LIST = 5721, 5726, 5727  # the page's lists (its build_sports.py)
 # Skyline's lists hold as many. Results: the whole season (ESPN's team schedule is
 # this season's), so a kept match's highlights open from its match centre.
 LIVE, FIXTURES, RESULTS, TABLE, HIGHLIGHTS = 16, 8, 60, 24, 8
@@ -156,6 +164,14 @@ class Store(object):
         self.changed = True
         return teams[name.lower()]['team']
 
+    def forget(self, prefix, used):
+        """Drop the answers kept as prefix... that aren't in used: a day's or a
+        month's matches are kept under its date, and would pile up."""
+        answers = self.data.get('answers') or {}
+        for key in [k for k in answers if k.startswith(prefix) and k not in used]:
+            del answers[key]
+            self.changed = True
+
     def keep(self):
         if self.changed:
             try:
@@ -178,12 +194,18 @@ def chosen_team(name, items):
     return {'id': str(found[0]['id']), 'league': found[0].get('defaultLeagueSlug') or found[0].get('league') or ''}
 
 
+# Clubs whose badge is all black or navy (Tottenham, Juventus, Swansea): on the skin's dark cards
+# it can't be seen, so theirs is ESPN's for dark pages.
+DARK_BADGES = re.compile(r'/soccer/500/(367|111|318)\.png')
+
+
 def logo(url, size=LOGO_SIZE):
     """A team's badge, small (ESPN's are 500 px)."""
     match = re.match(r'https?://a\.espncdn\.com(/i/teamlogos/.+)$', url or '')
     if not match:
         return url or ''
-    return 'https://a.espncdn.com/combiner/i?img=%s&h=%d&w=%d' % (match.group(1), size, size)
+    return 'https://a.espncdn.com/combiner/i?img=%s&h=%d&w=%d' % (
+        DARK_BADGES.sub(r'/soccer/500-dark/\1.png', match.group(1)), size, size)
 
 
 # How guides shorten teams' names ("Sheff Utd v Man City").
@@ -215,6 +237,19 @@ def score_text(home, away):
     return '%s%s–%s%s' % (home, SPACE, SPACE, away)
 
 
+def event_clock(status):
+    """How ESPN's status says a match stands: (pre, in or post; "62'", HT or
+    FT, nothing before kick-off)."""
+    kind = status.get('type') or {}
+    state = kind.get('state') or ''
+    clock = status.get('displayClock') or ''
+    if state == 'post':
+        clock = kind.get('shortDetail') or 'FT'
+    elif state == 'in' and kind.get('name') == 'STATUS_HALFTIME':
+        clock = 'HT'
+    return state, clock if state != 'pre' else ''
+
+
 def events(scoreboard):
     """ESPN's scoreboard as [{'home', 'away', 'home_short', 'away_short',
     'home_words', 'away_words', 'state' (pre, in or post), 'score', 'clock'}]."""
@@ -227,17 +262,12 @@ def events(scoreboard):
             status = competition.get('status') or event.get('status') or {}
         except (KeyError, IndexError, TypeError):
             continue
-        state = ((status.get('type') or {}).get('state')) or ''
-        clock = status.get('displayClock') or ''
-        if state == 'post':
-            clock = (status.get('type') or {}).get('shortDetail') or 'FT'
-        elif state == 'in' and (status.get('type') or {}).get('name') == 'STATUS_HALFTIME':
-            clock = 'HT'
+        state, clock = event_clock(status)
         found.append({'home': home['team'].get('displayName') or '', 'away': away['team'].get('displayName') or '',
                       'home_short': home['team'].get('shortDisplayName') or '',
                       'away_short': away['team'].get('shortDisplayName') or '',
                       'home_words': sorted(team_words(home['team'])), 'away_words': sorted(team_words(away['team'])),
-                      'state': state, 'clock': clock if state != 'pre' else '',
+                      'state': state, 'clock': clock,
                       'score': score_text(goals(home) or '0', goals(away) or '0') if state != 'pre' else ''})
     return found
 
@@ -675,38 +705,209 @@ def where_on(name, channel, sides):
     return name
 
 
+def on_tv(match, title, shows, by_name, reminded, now):
+    """Where a match (a fixture, or the Matches tab's) is on, once the guide
+    lists it (shows: what's on and guide_sport's): its channel's name and how
+    the page says it (where_on), whether it's on now to watch, whether it has
+    a reminder (reminded: upcoming_cards'; the guide's card for the match
+    shares it), and what watches it, or sets or removes the reminder."""
+    from . import tvrows
+    show = showing(match, shows) or {}
+    names = [n for n in show.get('channels') or [] if n in by_name]
+    ids = [str(by_name[n]['channelid']) for n in names]
+    on = match['start'] <= now and bool(ids)
+    reminder = tvrows.reminded_near(match['start'], reminded, ids, title)
+    return {'channel': names[0] if names else '', 'live': '1' if on else '',
+            'where': where_on(names[0], by_name[names[0]], (match['home'], match['away'])) if names else '',
+            'reminded': '1' if reminder and not on else '', 'watch': watch_url(ids) if on else '',
+            'remind': remind_url(match['start'], ids, title)}
+
+
+def capital(text):
+    """'channel 90' as a line of its own: 'Channel 90'."""
+    return text[:1].upper() + text[1:]
+
+
+def brief(where):
+    """A channel as a small card has room for it, beside LIVE and the minute:
+    a long "One Sports Main Event" is "One Main Event"."""
+    where = capital(where)
+    return where.replace(' Sports ', ' ', 1) if len(where) > 16 else where
+
+
 def fixture_cards(found, shows, by_name, reminded, now):
     """Fixtures' values (found: fixtures()'s): when, the sides and badges,
-    the channel once the guide lists the match (shows: what's on and
-    guide_sport's); OK watches it while it's on, else sets or removes its
-    reminder (reminded: upcoming_cards'; the guide's card for the match
-    shares it)."""
-    from . import tvrows
+    the channel once the guide lists the match (on_tv); OK watches it while
+    it's on, else sets or removes its reminder."""
     cards = []
     for fixture in found:
-        show = showing(fixture, shows) or {}
-        names = [n for n in show.get('channels') or [] if n in by_name]
-        ids = [str(by_name[n]['channelid']) for n in names]
         title = '%s v %s' % (fixture['home']['name'], fixture['away']['name'])
-        on = fixture['start'] <= now and bool(ids)
-        where = where_on(names[0], by_name[names[0]], (fixture['home'], fixture['away'])) if names else ''
-        reminder = tvrows.reminded_near(fixture['start'], reminded, ids, title)
-        cards.append({
+        shown = on_tv(fixture, title, shows, by_name, reminded, now)
+        cards.append(dict(shown, **{
             'title': title, 'start': fixture['start'],
             'time': kodi.clock(fixture['start']),
-            'competition': fixture['competition'], 'venue': fixture['venue'], 'channel': names[0] if names else '',
+            'competition': fixture['competition'], 'venue': fixture['venue'],
             'home': fixture['home']['name'], 'away': fixture['away']['name'],
             'home_badge': fixture['home']['badge'], 'away_badge': fixture['away']['badge'],
             'home_big': fixture['home']['big_badge'], 'away_big': fixture['away']['big_badge'],
             'line': '  ·  '.join(p for p in (day_text(fixture['when']), fixture['competition'],
-                                             names[0] if names else '') if p),
+                                             shown['channel']) if p),
             'top': '  ·  '.join(p for p in (day_word(fixture['start'], now), fixture['competition']) if p),
-            'where': where, 'foot': where[:1].upper() + where[1:] if where else 'Not in the guide yet',
-            'reminded': '1' if reminder and not on else '', 'live': '1' if on else '',
-            'watch': watch_url(ids) if on else '', 'remind': remind_url(fixture['start'], ids, title),
-            'play': watch_url(ids) if on else remind_url(fixture['start'], ids, title),
-            'id': fixture.get('id') or '', 'centre': centre_url(fixture.get('id'), 'fx.%d' % (len(cards) + 1))})
+            'foot': capital(shown['where']) or 'Not in the guide yet', 'play': shown['watch'] or shown['remind'],
+            'id': fixture.get('id') or '', 'centre': centre_url(fixture.get('id'), 'fx.%d' % (len(cards) + 1))}))
     return cards
+
+
+def league_matches(scoreboard):
+    """ESPN's scoreboard of a league's month (or day) as the Matches tab keeps
+    it: [{'id', 'start' (seconds), 'state' (pre, in or post), 'clock' ("62'",
+    HT, FT, Postponed), 'played' (it's over, and was played), 'scorers', 'home',
+    'away'}], a side {'id', 'name', 'words', 'badge', 'goals'}."""
+    found = []
+    for event in (scoreboard or {}).get('events') or []:
+        try:
+            competition = event['competitions'][0]
+            sides = {c.get('homeAway'): c for c in competition['competitors']}
+            home, away = match_side(sides['home']), match_side(sides['away'])
+        except (KeyError, IndexError, TypeError):
+            continue
+        start = stamp_seconds(event.get('date') or competition.get('date'))
+        if not start:
+            continue
+        status = competition.get('status') or event.get('status') or {}
+        state, clock = event_clock(status)
+        found.append({'id': str(event.get('id') or ''), 'start': start, 'state': state, 'clock': clock,
+                      'played': state == 'post' and bool((status.get('type') or {}).get('completed')),
+                      'scorers': '  ·  '.join(by_scorer(board_goals(competition.get('details')))),
+                      'home': home, 'away': away})
+    return found
+
+
+def match_side(side):
+    team = side['team']
+    url = team.get('logo') or ((team.get('logos') or [{}])[0]).get('href')
+    return {'id': str(team.get('id') or ''), 'name': short_name(team), 'words': sorted(team_words(team)),
+            'badge': logo(url), 'goals': goals(side) or '0'}
+
+
+def board_goals(details):
+    """A scoreboard's goals in order, for by_scorer(): "E. Haaland" is Haaland."""
+    found = []
+    for detail in details or []:
+        if not detail.get('scoringPlay') or detail.get('shootout'):
+            continue
+        who = ((detail.get('athletesInvolved') or [{}])[0]) or {}
+        name = re.sub(r'^\S\.\s+', '', who.get('shortName') or who.get('displayName') or '')
+        if name:
+            found.append((name, ((detail.get('clock') or {}).get('displayValue') or '').replace("'+", '+'),
+                          ' og' if detail.get('ownGoal') else ' pen' if detail.get('penaltyKick') else ''))
+    return found
+
+
+def espn_day(start):
+    """ESPN's day of a match, as its scoreboard is asked for it ('20261226'):
+    the date in New York, which only a late American kick-off tells from UTC's."""
+    return time.strftime('%Y%m%d', time.gmtime(start - 5 * 3600))
+
+
+def months_of(store, league, now):
+    """The league's matches this month, and in the month before or after when
+    this one has too few match days left on that side for the strip."""
+    import datetime
+    today = datetime.date.fromtimestamp(now)
+    asked = []
+
+    def month(first):
+        key = 'month.%s.%s' % (league, first.strftime('%Y%m'))
+        asked.append(key)
+        return store.answer(key, MONTH_TTL, API + 'site/v2/sports/soccer/%s/scoreboard' % league, league_matches,
+                            dates=first.strftime('%Y%m')) or []
+    first = today.replace(day=1)
+    found = month(first)
+    days = {dates.day_of(m['start']) for m in found}
+    if len([d for d in days if d >= today]) < DAYS - EARLIER:
+        found = found + month((first + datetime.timedelta(days=32)).replace(day=1))
+    if len([d for d in days if d < today]) < EARLIER:
+        found = month((first - datetime.timedelta(days=1)).replace(day=1)) + found
+    store.forget('month.', asked)
+    return found
+
+
+def with_scores(store, league, found, now):
+    """found (months_of's) with the scores of the day a match is under way: that
+    day asked for by itself, each SCORES_TTL until its matches are over."""
+    under_way = {espn_day(m['start']) for m in found
+                 if m['state'] != 'post' and m['start'] <= now < m['start'] + 2 * MATCH_LENGTH}
+    latest, asked = {}, []
+
+    def ttl(kept):
+        return MONTH_TTL if kept and all(m['state'] == 'post' for m in kept) else SCORES_TTL
+    for day in sorted(under_way):
+        asked.append('matchday.%s.%s' % (league, day))
+        for match in store.answer(asked[-1], ttl, API + 'site/v2/sports/soccer/%s/scoreboard' % league,
+                                  league_matches, dates=day) or []:
+            latest[match['id']] = match
+    store.forget('matchday.', asked)
+    return [latest.get(m['id'], m) for m in found]
+
+
+def match_days(found, now):
+    """The strip's DAYS places, each (date, its matches) or None: up to EARLIER
+    match days, then today's or the next (the place the page opens on, so
+    always the same one: the last, once a season is over), then those after.
+    A day's matches: under way first, then to come, then over."""
+    import datetime
+    today, days = datetime.date.fromtimestamp(now), {}
+    for match in found:
+        days.setdefault(dates.day_of(match['start']), {})[match['id']] = match
+    before, coming = sorted(d for d in days if d < today), sorted(d for d in days if d >= today)
+    if before and not coming:
+        coming = [before.pop()]
+    before = before[-EARLIER:]
+    order = {'in': 0, 'pre': 1}
+    shown = [None] * (EARLIER - len(before)) + [
+        (day, sorted(days[day].values(), key=lambda m: (order.get(m['state'], 2), m['start'], m['home']['name'])))
+        for day in before + coming[:DAYS - EARLIER]]
+    return shown + [None] * (DAYS - len(shown))
+
+
+def day_name(day, now):
+    """A match day on the strip: Yesterday, Today, Tomorrow, else 'Sat 26'."""
+    away = dates.days_between(day, now)
+    return {1: 'Yesterday', 0: 'Today', -1: 'Tomorrow'}.get(away) or dates.short_day(day).rsplit(' ', 1)[0]
+
+
+def day_cards(places, shows, by_name, reminded, mine, now):
+    """The Matches tab's values: [(the day's name, its cards)] for the strip's
+    places (match_days()), a missing one ('', []). mine: the viewer's teams'
+    ids (their matches are outlined). A match under way or to come says its
+    channel and carries what its match centre's button does (on_tv)."""
+    out = []
+    for d, place in enumerate(places, 1):
+        cards = []
+        for match in (place[1] if place else [])[:DAY_MATCHES]:
+            state, home, away = match['state'], match['home'], match['away']
+            title = '%s v %s' % (home['name'], away['name'])
+            shown = on_tv(match, title, shows, by_name, reminded, now) if state != 'post' else {}
+            scored = state == 'in' or match['played']
+            ahead = (int(home['goals']) - int(away['goals'])
+                     if match['played'] and home['goals'].isdigit() and away['goals'].isdigit() else 0)
+            cards.append({
+                'home': home['name'], 'away': away['name'], 'home_badge': home['badge'], 'away_badge': away['badge'],
+                'home_goals': home['goals'] if scored else '', 'away_goals': away['goals'] if scored else '',
+                'badge': live_badge(match) if state == 'in' else '',
+                'added': '1' if state == 'in' and '+' in match['clock'] else '',  # "90+6'" takes a wider badge
+                'when': '' if state == 'in' else kodi.clock(match['start']) if state == 'pre'
+                else 'Full time' if match['played'] and match['clock'] == 'FT' else match['clock'],
+                'channel': brief(shown.get('where') or ''), 'name': shown.get('channel') or '',
+                'sub': (match['scorers'] or ('No goals yet' if state == 'in' else 'No goals')) if scored else '',
+                'lost': 'away' if ahead > 0 else 'home' if ahead < 0 else '',
+                'mine': '1' if home['id'] in mine or away['id'] in mine else '',
+                'live': shown.get('live') or '', 'reminded': shown.get('reminded') or '', 'start': match['start'],
+                'play': shown.get('watch') or (shown['remind'] if state == 'pre' else ''),
+                'centre': centre_url(match['id'], 'm.%d.%d' % (d, len(cards) + 1))})
+        out.append((day_name(place[0], now) if place else '', cards))
+    return out
 
 
 def countdown(start, now):
@@ -733,23 +934,45 @@ def scorer(text):
             ' pen' if '(penalty)' in text else ' og' if '(own goal)' in text else '')
 
 
-def scorers(goals):
-    """Goals' scorers with their minutes, a scorer once: "Ødegaard 52' pen,
-    75', Havertz 9'"."""
+def by_scorer(goals):
+    """Goals ((scorer, minute, how: '', ' pen' or ' og')) by scorer, each once
+    with his minutes: ["Ødegaard 52' pen, 75'", "Havertz 9'"]."""
     order, minutes = [], {}
-    for goal in goals:
-        name, how = scorer(goal['text'])
+    for name, minute, how in goals:
         if name not in minutes:
             order.append(name)
-        minutes.setdefault(name, []).append(goal['minute'] + how if goal['minute'] else how.strip())
-    return ', '.join(' '.join([name] + [', '.join(m for m in minutes[name] if m)]).strip() for name in order)
+        minutes.setdefault(name, []).append(minute + how if minute else how.strip())
+    return [' '.join([name] + [', '.join(m for m in minutes[name] if m)]).strip() for name in order]
+
+
+def scorers(goals):
+    """The timeline's goals' scorers with their minutes: "Ødegaard 52' pen,
+    75', Havertz 9'"."""
+    return ', '.join(by_scorer([(scorer(g['text'])[0], g['minute'], scorer(g['text'])[1]) for g in goals]))
+
+
+# The hero's colours behind white words: a club's colour no brighter than this (home's under the
+# title, away's under its badge and the score) and no darker, of 255 (black shows as slate).
+HOME_BRIGHT, AWAY_BRIGHT, CLUB_DARK = 105, 150, 60
+
+
+def toned(colour, bright):
+    """A club's colour ('RRGGBB') as the hero shows it: 'AARRGGBB'."""
+    from .matchcentre import rgb
+    parts = rgb(colour)
+    light = 0.299 * parts[0] + 0.587 * parts[1] + 0.114 * parts[2]
+    if light > bright:
+        parts = [p * bright / light for p in parts]
+    elif light < CLUB_DARK:
+        parts = [min(255, p + (CLUB_DARK - light) * tint) for p, tint in zip(parts, (0.95, 1, 1.15))]
+    return 'FF%02X%02X%02X' % tuple(int(p) for p in parts)
 
 
 def match_state(answer):
     """ESPN's summary of the next match as its hero needs it: {'state' (pre,
     in or post), 'clock' ("67'", 'Half time', 'Full time'), 'score' ("1–2"),
     'scorers' (the home side's, then the away side's), 'lineups' ('1' once
-    both sides' are out)}."""
+    both sides' are out), 'home_colour' and 'away_colour' (the clubs', toned)}."""
     from . import matchcentre
     header = (answer or {}).get('header') or {}
     competition = (header.get('competitions') or [{}])[0]
@@ -763,7 +986,9 @@ def match_state(answer):
              else status.get('displayClock') or kind.get('shortDetail') or '') if state != 'pre' else ''
     goals = [e for e in matchcentre.timeline(answer.get('keyEvents'), home_id, 999) if e['kind'] == 'goal']
     rosters = answer.get('rosters') or []
+    colours = matchcentre.club_colours(home.get('team'), away.get('team'))
     return {'state': state, 'clock': clock,
+            'home_colour': toned(colours[0], HOME_BRIGHT), 'away_colour': toned(colours[1], AWAY_BRIGHT),
             'score': ('%s–%s' % (home.get('score') or '0', away.get('score') or '0')) if state != 'pre' else '',
             'scorers': '  ·  '.join(p for p in (scorers([g for g in goals if g['side'] == 'home']),
                                                 scorers([g for g in goals if g['side'] == 'away'])) if p),
@@ -784,6 +1009,9 @@ def next_match(card, now, match=None):
             'next.competition': card['competition'],
             'next.heading': ('Full time' if match['state'] == 'post' else 'Live now') if playing else 'Next match',
             'next.state': match['state'] if playing else '',
+            # While it's on, the page's backdrop: the two clubs' colours for the photo.
+            'next.home_colour': match.get('home_colour', '') if match.get('state') == 'in' else '',
+            'next.away_colour': match.get('away_colour', '') if match.get('state') == 'in' else '',
             'next.versus': match['score'] if playing else 'v',
             'next.when': match['clock'] if match.get('state') == 'in' else
             '%s  ·  %s' % (dates.long_day(card['start']), dates.clock(card['start'])),
@@ -794,8 +1022,8 @@ def next_match(card, now, match=None):
             'next.centre_label': 'Match centre' if playing else 'Match preview'}
 
 
-NEXT_FIELDS = ('title', 'home_badge', 'away_badge', 'competition', 'heading', 'state', 'versus', 'when', 'facts',
-               'channel', 'reminded', 'live', 'watch', 'remind', 'centre', 'centre_label')
+NEXT_FIELDS = ('title', 'home_badge', 'away_badge', 'competition', 'heading', 'state', 'home_colour', 'away_colour',
+               'versus', 'when', 'facts', 'channel', 'reminded', 'live', 'watch', 'remind', 'centre', 'centre_label')
 NEAR = 90 * 60  # the next match's summary is asked for this long before kick-off (lineups), and while it's on
 MATCH_TTL = 30  # while it's on: its score, clock and scorers (and from kick-off, till ESPN says it's on)
 MATCH_TTL_BEFORE = 300  # before kick-off: whether the lineups are in
@@ -1081,7 +1309,10 @@ def highlights():
 # The cards' values Skyline reads (its build_hub.py and build_sports.py); a fixture's play, live,
 # reminded and start are the match centre's too (matchcentre.open_match).
 LIVE_FIELDS = ('title', 'heading', 'badge', 'sub', 'logo', 'picture', 'tag', 'progress', 'score', 'clock', 'reminded',
-               'play')
+               'play', 'channel')
+# A match's on the Matches tab; name: its channel's, for its Menu key (page_menu).
+MATCH_FIELDS = ('home', 'away', 'home_badge', 'away_badge', 'home_goals', 'away_goals', 'badge', 'added', 'when',
+                'channel', 'name', 'sub', 'lost', 'mine', 'live', 'reminded', 'start', 'play', 'centre')
 FIXTURE_FIELDS = ('time', 'home', 'away', 'home_badge', 'away_badge', 'line', 'top', 'foot', 'reminded', 'live', 'play',
                   'centre', 'start')
 RESULT_FIELDS = ('date', 'competition', 'line', 'home', 'away', 'home_badge', 'away_badge', 'score', 'outcome',
@@ -1090,9 +1321,11 @@ TABLE_FIELDS = ('rank', 'name', 'badge', 'played', 'gd', 'points', 'mine')
 HIGHLIGHT_FIELDS = ('title', 'sub', 'picture', 'play', 'percent')
 
 
-def values(header, live, done, league, rows, clips, coming=(), upcoming=None, photo='', badge=''):
+def values(header, live, done, league, rows, clips, coming=(), upcoming=None, photo='', badge='', days=()):
     """Every silokodi.hub.* value: each list's places, empty past its cards;
-    upcoming: the next match's (next_match()). And each list's count, for the
+    upcoming: the next match's (next_match()); days: the Matches tab's
+    (day_cards()), a place past a day's matches only without its home side,
+    which hides it (all of them would be 1,700 values to go through). And each list's count, for the
     log only: publish_gathered takes them out (the skin reads none)."""
     out = dict(header)
     out.update(upcoming or next_match(None, 0))
@@ -1104,6 +1337,19 @@ def values(header, live, done, league, rows, clips, coming=(), upcoming=None, ph
             for field in fields:
                 out['%s.%d.%s' % (name, n, field)] = str(card.get(field, ''))
         out['%s.count' % name] = str(min(len(cards), most))
+    for d in range(1, DAYS + 1):
+        name, cards = days[d - 1] if d <= len(days) else ('', [])
+        out['day.%d.name' % d] = name
+        for n in range(1, DAY_MATCHES + 1):
+            if n > len(cards):
+                out['m.%d.%d.home' % (d, n)] = ''
+                continue
+            for field in MATCH_FIELDS:
+                out['m.%d.%d.%s' % (d, n, field)] = str(cards[n - 1].get(field, ''))
+    named = [d for d, (name, _) in enumerate(days, 1) if name]
+    out['day.count'] = str(sum(len(cards) for _, cards in days))
+    # Where the strip opens, from 0 among the days it shows: today's or the next (match_days()), or nothing.
+    out['day.first'] = str(named.index(EARLIER + 1)) if EARLIER + 1 in named else ''
     out['table.name'] = league
     out['backdrop'] = photo
     out['team.badge'] = badge  # the Your team button's: the main team's
@@ -1319,6 +1565,12 @@ def gather(online=True):
     league = main.get('league') or '' if main else ''
     league_name, rows = table(store, league, [t['id'] for t in known]) if league else ('', [])
     try:
+        days = match_days(with_scores(store, league, months_of(store, league, now), now), now) if league else []
+        days = day_cards(days, on_now + (shows or []), by_name, reminded, [t['id'] for t in known], now)
+    except Exception as error:  # the tab says there are none
+        kodi.log_warning('Sports Hub: matches: %s' % error)
+        days = []
+    try:
         clips = mine(highlights(), teams)
     except Exception as error:  # the tab says there are none
         kodi.log_warning('Sports Hub: highlights: %s' % error)
@@ -1340,7 +1592,7 @@ def gather(online=True):
         match = None
     store.keep()
     return values(header, live[:LIVE], done, league_name, rows, clips, coming, next_match(first, now, match),
-                  photo, team_badge(main))
+                  photo, team_badge(main), days)
 
 
 # One gather at a time: a slow one (the guide's read, a call failing after its timeout)
@@ -1367,13 +1619,14 @@ def publish_gathered(online):
     except Exception as error:  # the panel keeps what it had
         kodi.log_warning('Sports Hub: %s' % error)
         return
-    counts = tuple(found.pop(name + '.count') for name in ('live', 'fx', 'result', 'table', 'hl'))  # the log's
+    counts = tuple(found.pop(name + '.count') for name in ('live', 'day', 'fx', 'result', 'table', 'hl'))  # the log's
     changed = 0
     for key, value in found.items():
         if kodi.get_property('hub.' + key) != value:
             kodi.set_property('hub.' + key, value)
             changed += 1
-    kodi.log('Sports Hub: on TV %s, fixtures %s, results %s, table %s, highlights %s (%d values changed%s) in %.1f s' % (
+    kodi.log('Sports Hub: on TV %s, matches %s, fixtures %s, results %s, table %s, highlights %s '
+             '(%d values changed%s) in %.1f s' % (
         counts + (changed, '' if online else ', kept only', time.time() - started)))
 
 
@@ -1388,5 +1641,32 @@ def open_hub(full=False):
             and not tvrows.team_names(kodi.setting('tv_teams')):
         choose_team()  # no team yet: the page is about one
     publish(online=False)
+    had_days = kodi.get_property('hub.day.first')
     xbmc.executebuiltin('ActivateWindow(%d)' % (PAGE if full else WINDOW))
     publish()
+    first = kodi.get_property('hub.day.first')
+    if full and first and not had_days:
+        # Nothing kept to open on (the page's first time): the window put its strip of days on
+        # today's as it opened, before there were any. Kodi lists them within a frame or two.
+        xbmc.sleep(300)
+        xbmc.executebuiltin('Control.Move(%d,%s)' % (DAY_LIST, first))
+
+
+def page_menu(menu_key):
+    """Menu or a long OK on the Sports page (zz_skyline_home.xml): Multiview
+    from the live match in focus, On TV's card or the Matches tab's, as Live
+    TV's Multiview button does from the channel playing. On anything else, or
+    without the playlist server's Multiview, Menu does nothing and a long OK
+    is an OK (Kodi gives it to this instead)."""
+    import xbmc
+    from .serviceclient import ask_service
+    for card, name, on in ((ON_TV_LIST, 'channel', 'String.IsEqual(Container(%d).ListItem.Property(tag),LIVE)'),
+                           (MATCH_LIST, 'name', '!String.IsEmpty(Container(%d).ListItem.Property(live))')):
+        if kodi.get_property('mv.on') and xbmc.getCondVisibility('Control.HasFocus(%d) + %s' % (card, on % card)):
+            channel = xbmc.getInfoLabel('Container(%d).ListItem.Property(%s)' % (card, name))
+            answer = ask_service('command/multiview', timeout=15, action='start', channel=channel)
+            if answer.get('error'):
+                kodi.notify(answer['error'])
+            return
+    if not menu_key:
+        xbmc.executebuiltin('Action(Select)')

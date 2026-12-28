@@ -593,6 +593,13 @@ def test_watch_in_multiview_starts_from_the_programmes_channel(mv, monkeypatch):
                                        'audio': '0'}) in mv.calls
 
 
+def test_from_the_sports_page_it_closes_first(mv, monkeypatch):
+    _, ran = starting(monkeypatch, lambda ticked: ['team'] + ticked)
+    monkeypatch.setattr(multiview.xbmc, 'getCondVisibility', lambda condition: condition == 'Window.IsVisible(1186)')
+    mv.start_from(CHANNELS[2]['name'])
+    assert ran == ['Dialog.Close(1186)', 'SetProperty(silo.mv.last,1,home)', 'ActivateWindow(1179)']
+
+
 def test_back_in_the_channel_list_leaves_what_plays(mv, monkeypatch):
     mv.labels['VideoPlayer.ChannelName'] = 'Sky News'
     asked, ran = starting(monkeypatch, lambda ticked: None)

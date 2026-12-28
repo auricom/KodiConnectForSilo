@@ -206,6 +206,10 @@ def run(argv):
         # TV page's Sports button: full screen with the next match (sportshub.py).
         from . import sportshub
         return sportshub.open_hub(params.get('full') == '1')
+    if mode == 'sports_menu':
+        # Menu (key=menu) or a long OK on the Sports page (sportshub.py).
+        from . import sportshub
+        return sportshub.page_menu(params.get('key') == 'menu')
     if mode == 'camera':
         # A camera's tile on Skyline's Cameras page, or the doorbell panel's OK (cameras.py).
         answer = ask_service('command/camera', timeout=15, id=params.get('id', ''), panel=params.get('panel', ''))

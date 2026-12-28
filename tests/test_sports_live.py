@@ -27,7 +27,8 @@ def test_live_match():
         {'type': {'text': 'Yellow Card'}, 'clock': {'displayValue': "50'"}, 'team': {'id': '361'}, 'participants': []},
         goal("58'", '361', 'Anthony Gordon', 'Penalty - Scored'), goal("80'", '361', 'Alexander Isak')]))
     assert match == {'state': 'in', 'clock': "67'", 'score': '1–2',
-                     'scorers': "Wissa 41'  ·  Isak 34', 80', Gordon 58' pen", 'lineups': ''}
+                     'scorers': "Wissa 41'  ·  Isak 34', 80', Gordon 58' pen", 'lineups': '',
+                     'home_colour': 'FF696969', 'away_colour': match['away_colour']}
     hero = sportshub.next_match(CARD, 2000, match)
     assert hero['next.title'] == 'Brentford 1–2 Newcastle'
     assert (hero['next.heading'], hero['next.when'], hero['next.versus']) == ('Live now', "67'", '1–2')

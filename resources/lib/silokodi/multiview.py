@@ -54,6 +54,7 @@ from .shown import Shown
 from .tilegoals import TileGoals
 
 PAGE = 1179              # Skyline's Multiview page
+SPORTS = 1186            # its Sports page, a dialog (sportshub.PAGE)
 MOST = 4                 # tiles at most (the server's MOST)
 LAYOUTS = ('side', 'spotlight')
 LOOK_EVERY = 0.25        # seconds between looks at the page
@@ -613,11 +614,13 @@ class Multiview(object):
         self.pick(preset=[c['key'] for c in picks], layout='spotlight' if yours else 'side')
 
     def start_from(self, name=''):
-        """Multiview from what's on: the Live TV overlay's Multiview button (name empty:
-        the channel playing) or the options panel's Watch in Multiview (the programme's
-        channel). The channel list opens with that channel ticked, for the rest to be
-        chosen; Done puts it big in Spotlight, its sound heard, and opens the page, whose
-        picture takes the place of what plays. Back in the list changes nothing."""
+        """Multiview from what's on: the Live TV overlay's Multiview button (name
+        empty: the channel playing) or the options panel's Watch in Multiview
+        (the programme's channel), or Menu on a live match of the Sports page
+        (its channel). The channel list opens with that channel ticked, for the
+        rest to be chosen; Done puts it big in Spotlight, its sound heard, and
+        opens the page, whose picture takes the place of what plays. Back in the
+        list changes nothing."""
         name = name or xbmc.getInfoLabel('VideoPlayer.ChannelName')
         if self.picking:
             return
@@ -632,6 +635,9 @@ class Multiview(object):
         kodi.log('Multiview: from %s' % name)
         if not self.pick(preset=[key], layout='spotlight', audio=0):
             return
+        if xbmc.getCondVisibility('Window.IsVisible(%d)' % SPORTS):  # from one of its cards
+            # A dialog: Kodi opens no window over one (it only says so in its log).
+            xbmc.executebuiltin('Dialog.Close(%d)' % SPORTS)
         # The page focuses the tile focused last: the big one, so the sound stays with this channel.
         xbmc.executebuiltin('SetProperty(silo.mv.last,1,home)')
         xbmc.executebuiltin('ActivateWindow(%d)' % PAGE)
