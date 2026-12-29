@@ -105,7 +105,7 @@ def run(argv):
     if mode == 'show':
         return show_of(params.get('episode'))
     if mode == 'mark':
-        return mark(params.get('type'), params.get('dbid'), params.get('action'))
+        return mark(params.get('type'), params.get('dbid'), params.get('action'), params.get('say') or '')
     if mode == 'info':
         # trail=keep: the same page again (after a trailer), with focus=<control>|<item> the
         # card that played it focused (infotrail.py).
@@ -121,7 +121,7 @@ def run(argv):
     if mode == 'subtitles':
         return subtitles()
     if mode == 'rate':
-        return rate(params.get('id') or '', params.get('current') or '')
+        return rate(params.get('id') or '', params.get('current') or '', params.get('say') or '')
     if mode == 'watchlist':
         return toggle_watchlist(params.get('id') or '', params.get('add') == '1')
     if mode == 'track_choice':
@@ -408,6 +408,8 @@ def command(name):
         kodi.notify(answer['error'])
     elif name == 'fullsync':
         kodi.notify(kodi.string(30213 if answer.get('waiting') else 30212))
+    elif name == 'sync':
+        kodi.notify(kodi.string(30366 if answer.get('waiting') else 30365))
 
 
 def choose_libraries():
@@ -426,7 +428,7 @@ def choose_libraries():
         return
     excluded = [library['id'] for index, library in enumerate(libraries) if index not in chosen]
     kodi.save_settings({'excluded_libraries': ','.join(excluded)})
-    ask_service('command/sync', timeout=10)
+    command('sync')
 
 
 def direct_check():
@@ -985,16 +987,17 @@ def also_in(base, handle, content_id):
 
 def collections(base, handle, library_ids, top=0):
     """Silo's Collections section for a page's libraries: each collection a
-    folder with its poster and count, opening its titles. top: only the
-    biggest few, then a "See all" folder (a page's Collections row)."""
+    folder with its poster and count, opening its titles, the biggest first.
+    top: only that many, then a "See all" folder (a page's Collections row)
+    listing the same ones on in the same order."""
     answer = ask_service('command/collections', timeout=20, libraries=library_ids)
     note_problem(answer)
     if answer.get('error'):
         kodi.notify(answer['error'])
     xbmcplugin.setPluginCategory(handle, 'Collections')
-    cards = answer.get('collections') or []
+    cards = sorted(answer.get('collections') or [], key=lambda card: -(card.get('count') or 0))
     if top:
-        cards = sorted(cards, key=lambda card: -(card.get('count') or 0))[:top]
+        cards = cards[:top]
     for card in cards:
         add_collection(base, handle, card)
     if top and len(answer.get('collections') or []) > len(cards):
@@ -1213,10 +1216,11 @@ def show_of(episode_id):
 
 
 
-def mark(kind, dbid, action):
+def mark(kind, dbid, action, say=''):
     """A More action on a title: watched, unwatched (a show's every
     episode) or start (play from the beginning). The open info page learns
-    the new state (Window(movieinformation).Property(silo.marked))."""
+    the new state (Window(movieinformation).Property(silo.marked)); a card's
+    menu has nothing to show it, so say (the title) has a notice do it."""
     if kind not in ('movie', 'episode', 'tvshow') or not str(dbid or '').isdigit() or \
             action not in ('watched', 'unwatched', 'start'):
         return
@@ -1242,6 +1246,8 @@ def mark(kind, dbid, action):
                      resume={'position': 0, 'total': 0}, **{key: dbid})
     # The page shows the new state; no notice (as the Rate button).
     xbmcgui.Window(12003).setProperty('silo.marked', action)
+    if say:
+        kodi.notify(kodi.string(30363 if count else 30364), say, 3000)
 
 
 def focus_param(value):
@@ -1372,7 +1378,7 @@ def info_lists(listitem, cast, videos, also=None):
 
 def box_set_info(set_id, how='fresh', restore=None):
     """A box set's page (Kodi's movie set, from Silo's box set): its name,
-    overview and art, '8 films' and '2001 – 2011', and Silo's Play: the first
+    overview and art, '8 movies' and '2001 – 2011', and Silo's Play: the first
     film, in release order, that's part-watched (Resume) or unwatched, else
     the first."""
     details = (kodi.jsonrpc('VideoLibrary.GetMovieSetDetails', setid=set_id, properties=['title', 'plot', 'art'],
@@ -1494,11 +1500,11 @@ RATINGS = ((10, 30185), (9, '★★★★½'), (8, 30186), (7, '★★★½'), (
            (4, 30188), (3, '★½'), (2, 30189), (1, '½'))
 
 
-def rate(content_id, current):
+def rate(content_id, current, say=''):
     """Rate a film or series, half a star to five (Silo's 1 to 10; its
     recommendations learn from it) or take the rating away, and tell the open
     info page (Window(movieinformation) silo.myrating.for/.now, as the
-    Watchlist button's)."""
+    Watchlist button's). say: the title, for a notice (a card's menu)."""
     choices = [(rating, kodi.string(label) if isinstance(label, int) else label) for rating, label in RATINGS]
     if current and current != '0':
         choices.append((0, kodi.string(30190)))
@@ -1514,6 +1520,8 @@ def rate(content_id, current):
     page = xbmcgui.Window(12003)
     page.setProperty('silo.myrating.now', answer.get('rating') or '0')
     page.setProperty('silo.myrating.for', content_id)
+    if say:
+        kodi.notify(kodi.string(30367) % choices[picked][1] if rating else kodi.string(30368), say, 3000)
 
 
 TRACK_HEADINGS = {'audio': 'Audio', 'subtitles': 'Subtitles'}

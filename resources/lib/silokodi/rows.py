@@ -175,7 +175,7 @@ def request_card(card):
 
 def type_year(card):
     """Silo's line under a request card: "MOVIE · 2026", "SERIES · 2021"."""
-    kind = 'SERIES' if card.get('type') in ('series', 'tvshow') else 'MOVIE'
+    kind = 'SHOW' if card.get('type') in ('series', 'tvshow') else 'MOVIE'
     return '%s · %s' % (kind, card['year']) if card.get('year') else kind
 
 

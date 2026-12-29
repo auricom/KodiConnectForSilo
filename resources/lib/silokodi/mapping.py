@@ -142,11 +142,11 @@ def count_of(count, thing):
 
 
 def box_set_facts(info):
-    """A box set's count and years as Silo shows them: ('8 films', '2001 – 2011')."""
+    """A box set's count and years as Silo shows them: ('8 movies', '2001 – 2011')."""
     count = info.get('movie_count') or 0
     first, last = info.get('first_year'), info.get('last_year')
     years = '%s – %s' % (first, last) if first and last and first != last else str(first or last or '')
-    return ('%d film%s' % (count, '' if count == 1 else 's') if count else '', years)
+    return ('%d movie%s' % (count, '' if count == 1 else 's') if count else '', years)
 
 
 def fingerprint(card):

@@ -48,7 +48,7 @@ def test_a_title_silo_hasnt_got_offers_request_and_details(page):
 
 
 def test_anything_else_gets_kodis_own_menu(page):
-    page['labels'].update({'DBType': 'set', 'DBID': '4'})  # a box set
+    page['labels'].update({'Label': 'C'})  # a letter
     context.list_menu()
     assert page['ran'] == ['Action(ContextMenu)'] and page['silo'] is None
 

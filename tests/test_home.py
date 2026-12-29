@@ -272,7 +272,7 @@ def test_the_card_menu_marks_a_title_not_interested(monkeypatch):
                                                        'not_interested': False})
     # Not on Continue Watching: no Remove; on the watchlist: Remove from Watchlist.
     keys = [props.get('opt.%d.key' % n) for n in range(1, 7)]
-    assert keys == ['watchlist_remove', 'rate', 'silo_watched', 'not_interested', '', '']
+    assert keys == ['watchlist_remove', 'rate', 'silo_watched', 'not_interested', 'details', '']
     options.run('4')
     assert asked[-1] == ('command/not_interested', {'timeout': 20, 'id': 'movie-1', 'on': '1'})
     assert notes

@@ -74,6 +74,14 @@ def _ignore_duplicate(exc):
 # them, and the first stands for the set there, as in Silo's grouped browse
 # (Kodi groups sets only in its own Videos window, not in a skin's lists).
 BOX_SET_MEMBER = 'Silo box set member'
+# The same for the lists that film may not be in, or not where it belongs:
+# sorted by date added, all but the set's newest; and with only unwatched films
+# listed, its unwatched ones but the first by title, or but the newest. A film
+# watched changes the last two (mark_sets).
+BOX_SET_ADDED = 'Silo box set member by date added'
+BOX_SET_UNWATCHED = 'Silo box set member unwatched'
+BOX_SET_UNWATCHED_ADDED = 'Silo box set member unwatched by date added'
+SET_TAGS = (BOX_SET_MEMBER, BOX_SET_ADDED, BOX_SET_UNWATCHED, BOX_SET_UNWATCHED_ADDED)
 
 # Cast names a title's hero extras show: the first three by order (mapping.skyline_properties' silo.cast).
 HERO_CAST = 3
@@ -85,6 +93,19 @@ def _nocase(title):
     """A sort key ordering titles as SQLite's COLLATE NOCASE does (only
     ASCII letters folded), None first."""
     return (title is not None, (title or '').translate(_ASCII_LOWER))
+
+
+def set_members(films):
+    """{tag: movie ids} for one set's films, [(movie id, the title it sorts by,
+    date added, watched)]: each of SET_TAGS goes on every film but the one that
+    stands for the set in its list."""
+    def rest(films, newest=False):
+        ordered = sorted(films, key=(lambda f: (f[2] or '', f[0])) if newest else (lambda f: (_nocase(f[1]), f[0])),
+                         reverse=newest)
+        return set(film[0] for film in ordered[1:])
+    unwatched = [film for film in films if not film[3]]
+    return {BOX_SET_MEMBER: rest(films), BOX_SET_ADDED: rest(films, True),
+            BOX_SET_UNWATCHED: rest(unwatched), BOX_SET_UNWATCHED_ADDED: rest(unwatched, True)}
 
 
 class KodiVideoDB(object):
@@ -193,8 +214,8 @@ class KodiVideoDB(object):
         self._set_links(kodi_id, kodi_type, names, 'country_link', 'country', 'country_id')
 
     def set_tags(self, kodi_id, kodi_type, names):
-        # A box set's member tag stays: the sets (put_in_sets) decide it.
-        self.cursor.execute('SELECT tag_id FROM tag WHERE name = ?', (BOX_SET_MEMBER,))
+        # A box set's member tags stay: the sets (put_in_sets) decide them.
+        self.cursor.execute('SELECT tag_id FROM tag WHERE name IN (?, ?, ?, ?)', SET_TAGS)
         self._set_links(kodi_id, kodi_type, names, 'tag_link', 'tag', 'tag_id',
                         keep=[row[0] for row in self.cursor.fetchall()])
 
@@ -510,58 +531,86 @@ class KodiVideoDB(object):
         self.cursor.execute('SELECT idSet, strSet, strOverview FROM sets')
         return {row[0]: (row[1], row[2]) for row in self.cursor.fetchall()}
 
+    # A film as set_members wants it, its set first.
+    SET_FILMS = ("SELECT movie.idSet, movie.idMovie, COALESCE(NULLIF(movie.c10, ''), movie.c00), files.dateAdded, "
+                 "files.playCount FROM movie LEFT JOIN files ON files.idFile = movie.idFile")
+
     def put_in_sets(self, wanted, ours):
         """Movies into their sets: wanted is {movie id: set id} for the
         movies of this add-on's sets (ours, set ids); a movie in one of ours
         but not wanted there leaves it, others' sets keep theirs. Then every
-        set's movies but its first by title get the member tag
-        (BOX_SET_MEMBER), and no other movie keeps it. One read of the movie
-        table (a set at a time scanned it twice a set, as nothing indexes
-        idSet), then only what differs is written. Returns how many movies
-        moved."""
-        self.cursor.execute("SELECT idMovie, idSet, COALESCE(NULLIF(c10, ''), c00) FROM movie")
+        set's movies get their member tags (set_members), and no other movie
+        keeps one. One read of the movie table (a set at a time scanned it
+        twice a set, as nothing indexes idSet), then only what differs is
+        written. Returns how many movies moved."""
+        self.cursor.execute(self.SET_FILMS)
         movies = self.cursor.fetchall()
         sets = self.sets()
         moves, members = [], {}
-        for movie_id, set_id, title in movies:
+        for film in movies:
+            set_id, movie_id = film[0], film[1]
             target = wanted.get(movie_id, None if set_id in ours else set_id)
             if target != set_id:
                 moves.append((target, movie_id))
             if target in sets:
-                members.setdefault(target, []).append((_nocase(title), movie_id))
+                members.setdefault(target, []).append(film[1:])
         self.cursor.executemany('UPDATE movie SET idSet = ? WHERE idMovie = ?', moves)
-        tagged = set(movie_id for films in members.values() for _, movie_id in sorted(films)[1:])
-        self._tag_members(tagged)
+        self._tag_sets(members.values())
         return len(moves)
 
-    def mark_set_members(self, set_id):
-        """Tag one set's movies but its first by title (BOX_SET_MEMBER), the
-        first untagged: after a member's title changed."""
-        self.cursor.execute("SELECT idMovie FROM movie WHERE idSet = ? "
-                            "ORDER BY COALESCE(NULLIF(c10, ''), c00) COLLATE NOCASE, idMovie", (set_id,))
-        movies = [row[0] for row in self.cursor.fetchall()]
-        self._tag_members(set(movies[1:]), within=movies)
+    def mark_sets(self, set_ids):
+        """These sets' movies' member tags again, after one of them was
+        watched, renamed or added. One read, however many sets. Whether any
+        tag changed."""
+        wanted = set(set_ids) - {None}
+        if not wanted:
+            return False
+        self.cursor.execute(self.SET_FILMS + ' WHERE movie.idSet IS NOT NULL')
+        members = {}
+        for film in self.cursor.fetchall():
+            if film[0] in wanted:
+                members.setdefault(film[0], []).append(film[1:])
+        return self._tag_sets(members.values(), within=set(film[0] for films in members.values() for film in films))
 
-    def _tag_members(self, tagged, within=None):
-        """Give exactly these movies the member tag (of within, only those
-        movies' tags change). Tags are added before others go: Kodi deletes
-        a tag whose last link goes (its delete_tag trigger)."""
-        self.cursor.execute('SELECT tag_id FROM tag WHERE name = ?', (BOX_SET_MEMBER,))
+    def _tag_sets(self, sets, within=None):
+        """The member tags of these sets' films; whether any changed."""
+        tagged = {tag: set() for tag in SET_TAGS}
+        for films in sets:
+            for tag, ids in set_members(films).items():
+                tagged[tag] |= ids
+        return any([self._tag_members(tag, tagged[tag], within) for tag in SET_TAGS])
+
+    def _tag_members(self, name, tagged, within=None):
+        """Give exactly these movies this member tag (of within, only those
+        movies' tags change); whether any did. Tags are added before others go:
+        Kodi deletes a tag whose last link goes (its delete_tag trigger)."""
+        self.cursor.execute('SELECT tag_id FROM tag WHERE name = ?', (name,))
         row = self.cursor.fetchone()
         tag_id, have = (row[0] if row else None), set()
         if tag_id is not None:
             self.cursor.execute("SELECT media_id FROM tag_link WHERE tag_id = ? AND media_type = 'movie'", (tag_id,))
             have = set(link[0] for link in self.cursor.fetchall())
         if within is not None:
-            have &= set(within)
+            have &= within
         if tagged - have:
             if tag_id is None:
-                self.cursor.execute('INSERT INTO tag(name) VALUES (?)', (BOX_SET_MEMBER,))
+                self.cursor.execute('INSERT INTO tag(name) VALUES (?)', (name,))
                 tag_id = self.cursor.lastrowid
             self.cursor.executemany("INSERT OR IGNORE INTO tag_link(tag_id, media_id, media_type) VALUES (?, ?, 'movie')",
                                     [(tag_id, movie_id) for movie_id in tagged - have])
         self.cursor.executemany("DELETE FROM tag_link WHERE tag_id = ? AND media_id = ? AND media_type = 'movie'",
                                 [(tag_id, movie_id) for movie_id in have - tagged])
+        return tagged != have
+
+    def sets_of(self, movie_ids):
+        """The box sets these movies are in."""
+        found = set()
+        for movie_id in movie_ids:
+            self.cursor.execute('SELECT idSet FROM movie WHERE idMovie = ?', (movie_id,))
+            row = self.cursor.fetchone()
+            if row and row[0] is not None:
+                found.add(row[0])
+        return found
 
     def set_and_title(self, movie_id):
         """(set id, the title it sorts by in its set) of a movie, or None."""

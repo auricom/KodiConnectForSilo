@@ -47,6 +47,8 @@ def home_menu():
         return
     if request_menu():
         return
+    if programme_menu(play):
+        return
     remove = xbmc.getInfoLabel('ListItem.Property(home.recents.remove)')
     if remove and xbmc.getInfoLabel('ListItem.Property(home.type)') == 'tv':
         # Recents' catch-up, kept highlights and places (its Silo titles get their card menu).
@@ -62,11 +64,108 @@ def home_menu():
         kind, dbid = xbmc.getInfoLabel('ListItem.DBType'), xbmc.getInfoLabel('ListItem.DBID')
         playcount = xbmc.getInfoLabel('ListItem.PlayCount')
     if kind not in ('movie', 'tvshow', 'episode') or not dbid.isdigit() or int(dbid) <= 0:
-        xbmc.executebuiltin('Action(ContextMenu)')
+        if not place_menu():
+            xbmc.executebuiltin('Action(ContextMenu)')
         return
     card_menu(kind, dbid, playcount not in ('', '0'),
               bool(xbmc.getInfoLabel('ListItem.Property(home.dismiss)') or
                    xbmc.getInfoLabel('ListItem.Property(silo.dismiss)')))
+
+
+def programme_menu(play):
+    """A TV page card of a programme rather than a channel (tv.play): one from
+    catch-up, kept highlights, or an upcoming match with its reminder. The
+    options panel, as Live TV's, while the guide has it; else what its OK does.
+    Whether it was one (a Recents card's catch-up has its own menu)."""
+    from urllib.parse import parse_qs, urlsplit
+    query = parse_qs(urlsplit(play or '').query)
+
+    def asked(name):
+        return (query.get(name) or [''])[0]
+    mode = asked('mode')
+    if mode not in ('play_catchup', 'highlights', 'tv_remind') or xbmc.getInfoLabel('ListItem.Property(home.recents.remove)'):
+        return False
+    from . import options
+    channel_id, start = asked('channel') or asked('ids').split(',')[0], asked('start')
+    if channel_id.isdigit() and start.isdigit():
+        details = (kodi.jsonrpc('PVR.GetChannelDetails', channelid=int(channel_id)) or {}).get('channeldetails') or {}
+        if details.get('label') and options.open_for(details['label'], start=int(start), quiet=True):
+            return True
+
+    def label(name):
+        return xbmc.getInfoLabel('ListItem.Property(home.%s)' % name)
+    found = 'catchup' if mode == 'play_catchup' or label('left') == 'Catch up' else 'play'  # tvrows.catchup_card's
+    if mode == 'tv_remind':
+        from . import tvrows
+        ids = [i for i in asked('ids').split(',') if i]
+        found = 'unremind' if start.isdigit() and tvrows.reminded_near(
+            int(start), tvrows.load_reminders(), ids, asked('title')) else 'remind'
+    return options.open_place({'title': label('card.title'), 'sub': label('card.sub'), 'plot': label('plot'),
+                               'picture': label('art.landscape'), 'logo': label('tv.logo')}, [found])
+
+
+FOLDED_LISTS = ('50', '57', '58')  # Browse's grid, hero and list views
+SEARCH_SETS = '204'  # Search's Box Sets row
+
+
+def folded_set(focused, item):
+    """The box set (its library id) a film's card stands for where Skyline
+    shows a set as one card (build_library.py's GROUPED, build_search.py's Box
+    Sets), else ''."""
+    set_id = xbmc.getInfoLabel(item % 'SetId')
+    if not set_id.isdigit() or int(set_id) <= 0:
+        return ''
+    if focused == SEARCH_SETS or focused in FOLDED_LISTS and xbmc.getCondVisibility(
+            'Window.IsVisible(1191) + String.StartsWith(Window(Home).Property(silo.browse.path),videodb://movies/titles/)'
+            ' + String.IsEmpty(Window(Home).Property(silo.browse.recent))'):
+        return set_id
+    return ''
+
+
+def place_menu(item='ListItem.%s', set_id=''):
+    """A card that opens a page of its own rather than a title's: a collection
+    (its row, its page, an info page's Also In) and the row's See all, a box
+    set (set_id: folded_set's), a library genre, and Requests' studios,
+    networks and genres. The side panel with what its OK does, Shuffle for a
+    collection or a box set, and Kodi's own menu (More options) for a card
+    that is one of Kodi's items. Whether it was one."""
+    from urllib.parse import parse_qs, urlsplit
+
+    def label(name):
+        return xbmc.getInfoLabel(item % name)
+
+    def art(*names):
+        return next((found for found in (label('Art(%s)' % name) for name in names) if found), '')
+    more = label('Property(home.request.more)')
+    kind = label('DBType')
+    folder = label('Property(silo.open)') or label('FolderPath')
+    card = {'title': label('Property(home.card.title)') or label('Label')}
+    if more.startswith('browse:'):
+        card.update(picture=label('Property(home.art.fanart)'), logo=label('Property(home.request.logo)'))
+        found = ['browse_movies', 'browse_shows'] if more.startswith('browse:genre:') else ['open']
+    elif label('Property(silo.see_all)') == 'true':
+        found = ['open']
+    elif set_id or kind == 'set' and label('DBID').isdigit():
+        prefix = 'set.' if set_id else ''  # a film's art has its set's under set.
+        if set_id:
+            card['title'] = label('Set')
+        card.update(sub=' · '.join(part for part in (art(prefix + 'silocount'), art(prefix + 'siloyears')) if part),
+                    plot=art(prefix + 'silooverview') or ('' if set_id else label('Plot')),
+                    picture=art(prefix + 'landscape', prefix + 'fanart'), logo=art(prefix + 'clearlogo'),
+                    shuffle=('set', set_id or label('DBID')))
+        # Kodi's own menu would be for the film that stands for the set.
+        found = ['open', 'shuffle'] + ([] if set_id else ['more'])
+    elif folder.startswith('plugin://plugin.video.kodiconnectforsilo/') and 'section=collection' in folder:
+        query = parse_qs(urlsplit(folder).query)
+        card.update(sub=label('Property(home.card.sub)') or label('Plot'), picture=art('landscape', 'fanart'),
+                    shuffle=('collection', '%s:%s' % ((query.get('library') or [''])[0], (query.get('collection') or [''])[0])))
+        found = ['open', 'shuffle'] + ([] if label('Property(silo.open)') else ['more'])
+    elif kind == 'genre' or kind not in LIBRARY_TYPES and folder.startswith('videodb://') and '/genres/' in folder:
+        found = ['open', 'more']
+    else:
+        return False
+    from . import options
+    return options.open_place(card, found)
 
 
 def request_menu(item='ListItem.%s'):
@@ -105,6 +204,9 @@ def info_menu():
     focused = xbmc.getInfoLabel('System.CurrentControlId')
     if focused.isdigit() and xbmc.getInfoLabel('Container(%s).ListItem.DBID' % focused):
         item = 'Container(%s).ListItem.%%s' % focused
+    elif focused.isdigit() and xbmc.getInfoLabel('Container(%s).ListItem.Label' % focused) and \
+            place_menu('Container(%s).ListItem.%%s' % focused):
+        return  # an Also In card: the collection's, not the page's title
     kind = xbmc.getInfoLabel(item % 'DBType')
     dbid = xbmc.getInfoLabel(item % 'DBID')
     # A series too (More Like This, the person's titles): Silo's lists, no Play.
@@ -178,7 +280,8 @@ def focused_title():
         return 'request', label('Property(home.request.type)') or label('Property(silo.request.type)') or 'movie', tmdb
     kind, dbid = label('Property(home.type)'), label('Property(home.dbid)')
     if not kind:
-        kind, dbid = label('DBType'), label('DBID')
+        set_id = folded_set(focused, item)
+        kind, dbid = ('set', set_id) if set_id else (label('DBType'), label('DBID'))
     if kind in LIBRARY_TYPES + ('set',) and dbid.isdigit() and int(dbid) > 0:
         return 'info', kind, dbid
     return None
@@ -243,8 +346,9 @@ def list_menu():
     Browse, Search, Collection and a person's titles. A library title gets
     Silo's side panel, as on Home, with Kodi's own menu under More options
     (they are Kodi's list items, so they have one); a title Silo hasn't got,
-    Request and Details in the panel (request_menu); anything else (a box
-    set, a button, a letter), Kodi's own menu."""
+    Request and Details in the panel (request_menu); a box set, a collection
+    or a genre, theirs (place_menu); anything else (a button, a letter),
+    Kodi's own menu."""
     focused = xbmc.getInfoLabel('System.CurrentControlId')
     if not focused.isdigit() or not xbmc.getCondVisibility('Integer.IsGreater(Container(%s).NumItems,0)' % focused):
         xbmc.executebuiltin('Action(ContextMenu)')
@@ -253,8 +357,10 @@ def list_menu():
     if request_menu(item):
         return
     kind, dbid = xbmc.getInfoLabel(item % 'DBType'), xbmc.getInfoLabel(item % 'DBID')
-    if kind not in LIBRARY_TYPES or not dbid.isdigit() or int(dbid) <= 0:
-        xbmc.executebuiltin('Action(ContextMenu)')
+    set_id = folded_set(focused, item)
+    if set_id or kind not in LIBRARY_TYPES or not dbid.isdigit() or int(dbid) <= 0:
+        if not place_menu(item, set_id):
+            xbmc.executebuiltin('Action(ContextMenu)')
         return
     from . import options
     watched = xbmc.getCondVisibility('Integer.IsGreater(%s,0)' % (item % 'PlayCount'))

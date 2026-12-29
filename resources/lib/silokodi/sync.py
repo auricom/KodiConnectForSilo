@@ -644,7 +644,7 @@ class Syncer(object):
         kodi.set_countries(kodi_id, 'movie', fields['countries'])
         kodi.set_tags(kodi_id, 'movie', [library.get('name')])
         if before and before[0] is not None and before[1] != (fields['sorttitle'] or fields['title']):
-            kodi.mark_set_members(before[0])  # a new title can change the film that stands for its set
+            kodi.mark_sets(before[:1])  # a new title can change the film that stands for its set
         local_art, remote_art = mapping.artwork(item, mapping.MOVIE_ART, self.port)
         kodi.set_art(kodi_id, 'movie', local_art)
         version = mapping.default_version(item)
@@ -681,11 +681,11 @@ class Syncer(object):
     def sync_box_sets(self, library):
         """Silo's box sets (a TMDB collection's movies, as Silo groups them in
         a library with box sets on) as Kodi's movie sets: name, overview,
-        poster and backdrop, '8 films' and '2001 – 2011' as text art for a
+        poster and backdrop, '8 movies' and '2001 – 2011' as text art for a
         skin, and their movies. A box set's movies are fetched again only
         when its card changes."""
         library_id = str(library['id'])
-        art_version = 2  # what a set's art holds (2: its overview too); a change rewrites every set's
+        art_version = 3  # what a set's art holds (3: "8 movies", not films); a change rewrites every set's
         stored = self.db.meta('box_sets') or {}
         known = stored.get(library_id) or {}
         current = self._box_sets_of(library_id, known) if library.get('box_sets_enabled') else {}
@@ -1147,6 +1147,8 @@ class Syncer(object):
                 with self.quiet_unless_shown_changed(content_id, mapping.details_fingerprint(item)):
                     with self.writing() as kodi:
                         self.write_movie(kodi, item, library)
+                        # A new date, or watched elsewhere: another of its box set's films may stand for it.
+                        kodi.mark_sets(kodi.sets_of([(self.db.get(content_id) or {}).get('kodi_id')]))
         elif kind == 'series':
             library = self.library_by_id(library_id or row.get('library_id'), excluded)
             if library:
@@ -1196,18 +1198,31 @@ class Syncer(object):
         shows = {}
         for batch in chunks(pairs, 100):
             with self.writing() as kodi:
+                films = []  # watched or not since: their box sets' films in Unwatched (mark_sets)
                 for row, source in batch:
                     count, resume, total, last = mapping.play_state(source)
                     self.db.set_state(row['content_id'], mapping.state_fingerprint(source))
                     if not row.get('kodi_file_id'):
                         continue
-                    if same_play_state(kodi.play_state(row['kodi_file_id']), count, resume):
+                    was = kodi.play_state(row['kodi_file_id'])
+                    if same_play_state(was, count, resume):
                         # Kodi has it already (it wrote its own on stop, and Silo
                         # confirms it after): nothing for the lists to reload for.
                         continue
                     kodi.set_play_state(row['kodi_file_id'], count, resume, total, last)
                     self.changed = True
                     self.touched.add(self._title(row, shows))
+                    if row['kind'] == 'movie' and bool(was[0]) != bool(count):
+                        films.append(row['kodi_id'])
+                kodi.mark_sets(kodi.sets_of(films))
+
+    def mark_box_sets(self, movie_ids):
+        """These movies (Kodi's ids) were watched, or not, in Kodi: which film
+        stands for their box sets among the unwatched (kodidb.set_members)."""
+        with self.writing() as kodi:
+            sets = kodi.sets_of(movie_ids)
+            if kodi.mark_sets(sets):
+                self.changed = True
 
     def refresh_state(self, content_id):
         """Re-read one title's watch state after Silo reports a change."""

@@ -923,7 +923,7 @@ msgid "Save pictures ahead of time"
 msgstr ""
 
 msgctxt "#30350"
-msgid "Saves the posters, backgrounds and logos of your films and shows, and the first episode pictures each show opens on, on this device before you first open them, so pages don't start with blank pictures. New titles' are saved as they arrive, the rest while nothing is playing and the remote is resting; a show's other episodes' follow once you open it. A large library can take an hour the first time, and up to 2 GB with 4K menus; it stops while less than 2 GB is free."
+msgid "Saves the posters, backgrounds and logos of your movies and shows, and the first episode pictures each show opens on, on this device before you first open them, so pages don't start with blank pictures. New titles' are saved as they arrive, the rest while nothing is playing and the remote is resting; a show's other episodes' follow once you open it. A large library can take an hour the first time, and up to 2 GB with 4K menus; it stops while less than 2 GB is free."
 msgstr ""
 
 msgctxt "#30351"
@@ -944,4 +944,56 @@ msgstr ""
 
 msgctxt "#30355"
 msgid "The playlist server isn't answering. Try again in a moment."
+msgstr ""
+
+msgctxt "#30356"
+msgid "Open"
+msgstr ""
+
+msgctxt "#30357"
+msgid "Shuffle"
+msgstr ""
+
+msgctxt "#30358"
+msgid "Browse movies"
+msgstr ""
+
+msgctxt "#30359"
+msgid "Browse shows"
+msgstr ""
+
+msgctxt "#30360"
+msgid "Removed from Continue Watching"
+msgstr ""
+
+msgctxt "#30361"
+msgid "Added to your watchlist"
+msgstr ""
+
+msgctxt "#30362"
+msgid "Removed from your watchlist"
+msgstr ""
+
+msgctxt "#30363"
+msgid "Marked watched"
+msgstr ""
+
+msgctxt "#30364"
+msgid "Marked unwatched"
+msgstr ""
+
+msgctxt "#30365"
+msgid "Checking Silo for changes"
+msgstr ""
+
+msgctxt "#30366"
+msgid "Checking Silo for changes when playback stops"
+msgstr ""
+
+msgctxt "#30367"
+msgid "You rated it %s"
+msgstr ""
+
+msgctxt "#30368"
+msgid "Rating removed"
 msgstr ""

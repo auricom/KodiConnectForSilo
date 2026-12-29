@@ -100,7 +100,7 @@ def fresh_token(service, query):
 def sync(name):
     def run(service, query):
         service.enqueue(name)
-        if name == 'fullsync':
+        if name in ('sync', 'fullsync'):
             return {'waiting': service.playing()}  # a sync waits for playback to stop
     return run
 

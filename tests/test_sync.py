@@ -896,7 +896,7 @@ def test_a_requestable_title_card_and_page_prefixes():
     from resources.lib.silokodi import rows
     card = rows.request_card({'type': 'series', 'tmdb': 95396, 'title': 'Severance', 'year': 2022, 'rating': 8.4,
                               'label': 'Requested', 'overview': 'Work.', 'poster': 'p.jpg', 'backdrop': 'b.jpg'})
-    assert card['type'] == 'request' and card['request.tmdb'] == '95396' and card['card.sub'] == 'SERIES · 2022'
+    assert card['type'] == 'request' and card['request.tmdb'] == '95396' and card['card.sub'] == 'SHOW · 2022'
     assert card['request.state'] == 'Requested' and card['request.library'] == ''
     assert card['hero.meta'] == '2022 · [COLOR 66EDEDED]TMDB[/COLOR] [B]8.4[/B]' and card['art.fanart'] == 'b.jpg'
     assert (card['hero.facts'], card['rating.tmdb']) == ('2022', '8.4')
@@ -1001,8 +1001,8 @@ def test_a_second_sync_keeps_the_first_ones_change_pending(syncer):
 def test_library_facts_line():
     from resources.lib.silokodi.service import library_facts
     assert library_facts({'movie': 1087, 'tvshow': 529, 'episode': 28374, 'season': 2125}) == \
-        '1,087 films  ·  529 shows  ·  28,374 episodes'
-    assert library_facts({'movie': 1, 'tvshow': 1}) == '1 film  ·  1 show'
+        '1,087 movies  ·  529 shows  ·  28,374 episodes'
+    assert library_facts({'movie': 1, 'tvshow': 1}) == '1 movie  ·  1 show'
     assert library_facts({}) == ''
 
 
@@ -1505,7 +1505,7 @@ def test_box_sets_become_kodi_movie_sets(silo, syncer, query):
              "JOIN tag t USING (tag_id) WHERE t.name = 'Silo box set member' ORDER BY m.c00"
     assert query(member) == [('Thief',)]
     art = dict(query("SELECT type, url FROM art WHERE media_type = 'set' AND media_id = ?", (set_id,)))
-    assert art == {'poster': mapping.art_url(PORT, 'box_set:86', 'poster'), 'silocount': '2 films',
+    assert art == {'poster': mapping.art_url(PORT, 'box_set:86', 'poster'), 'silocount': '2 movies',
                    'siloyears': '1981 – 1995', 'silooverview': 'Two films.'}
     # Asked about recently: no box set is fetched again, and a rewritten film stays in its set.
     silo.calls = []
@@ -1581,8 +1581,8 @@ def test_a_sync_asks_about_a_limited_number_of_films(silo, syncer, monkeypatch):
 
 
 def test_box_set_facts_read_as_silos():
-    assert mapping.box_set_facts({'movie_count': 8, 'first_year': 2001, 'last_year': 2011}) == ('8 films', '2001 – 2011')
-    assert mapping.box_set_facts({'movie_count': 1, 'first_year': 2020, 'last_year': 2020}) == ('1 film', '2020')
+    assert mapping.box_set_facts({'movie_count': 8, 'first_year': 2001, 'last_year': 2011}) == ('8 movies', '2001 – 2011')
+    assert mapping.box_set_facts({'movie_count': 1, 'first_year': 2020, 'last_year': 2020}) == ('1 movie', '2020')
 
 
 def test_episodes_carry_their_air_date_as_a_skin_writes_it(silo, syncer, query):

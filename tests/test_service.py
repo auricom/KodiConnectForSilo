@@ -336,7 +336,7 @@ def test_home_sections_say_which_are_ranked_and_wide():
 
 def test_sync_commands_queue_and_others_are_unknown():
     service = commanding(playing=lambda: False)
-    assert commands.handle(service, 'sync', {}) == {'ok': True}
+    assert commands.handle(service, 'sync', {}) == {'waiting': False}
     assert commands.handle(service, 'fullsync', {}) == {'waiting': False}
     assert commands.handle(service, 'nonsense', {}) == {'error': 'unknown command'}
     assert [service.tasks.get()[2] for _ in range(2)] == ['sync', 'fullsync']

@@ -454,9 +454,9 @@ def direct_folders():
 
 
 def library_facts(counts):
-    """'1,087 films · 529 shows · 28,374 episodes', leaving out what's missing."""
+    """'1,087 movies · 529 shows · 28,374 episodes', leaving out what's missing."""
     parts = [('{:,} %s' % (single if n == 1 else plural)).format(n)
-             for kind, single, plural in (('movie', 'film', 'films'), ('tvshow', 'show', 'shows'),
+             for kind, single, plural in (('movie', 'movie', 'movies'), ('tvshow', 'show', 'shows'),
                                           ('episode', 'episode', 'episodes'))
              for n in [counts.get(kind) or 0] if n]
     return '  ·  '.join(parts)
@@ -1142,6 +1142,8 @@ class Service(object):
                 self.syncer.sync_library(library)
         elif kind == 'state':
             self.syncer.refresh_state(task[1])
+        elif kind == 'boxsets':
+            self.syncer.mark_box_sets([task[1]])
         elif kind == 'dropart':
             self.drop_cached_art('New picture sizes')
         elif kind == 'reset':
@@ -1385,6 +1387,8 @@ class Service(object):
         row = self.db.by_kodi(item['type'], item.get('id'))
         if not row:
             return
+        if item['type'] == 'movie':
+            self.enqueue(('boxsets', item['id']))  # another of its box set's may stand for it in Unwatched
         content_id = row['content_id']
         watched = int(data['playcount'] or 0) > 0
         # Kodi marks a title it has just played watched itself; it never marks
@@ -2613,6 +2617,8 @@ class Service(object):
         if page == 'requests' and row_id.startswith('brands:'):
             kind = row_id[len('brands:'):]
             items = self.client.discover_brands(kind)
+            if kind == 'genres':  # in no order of Silo's: A to Z, as the library's
+                items = sorted(items, key=lambda item: (item.get('display_name') or item.get('slug') or '').lower())
             return [home_cards.brand_card(item, BRAND_ROWS[kind], picture)
                     for item, picture in zip(items, self.brand_pictures_for(BRAND_ROWS[kind], items))]
         if page == 'requests':

@@ -37,7 +37,9 @@ ICONS = {'from_start': 'silo/start_over.png', 'live': 'silo/go_live.png', 'iplay
          'request': 'silo/menu_watchlist_add.png', 'request_details': 'silo/icon_info.png',
          'kick_off': 'silo/sports_hub.png', 'second_half': 'silo/menu_history.png', 'goals': 'silo/goal_net.png',
          'goal': 'silo/sports_hub.png', 'back': 'silo/arrow_left.png', 'multiview': 'silo/multiview.png',
-         'reel': 'silo/goal_net.png', 'catch_up': 'silo/goal_net.png'}
+         'reel': 'silo/goal_net.png', 'catch_up': 'silo/goal_net.png',
+         'details': 'silo/icon_info.png', 'open': 'silo/menu_browse.png', 'shuffle': 'silo/icon_shuffle.png',
+         'browse_movies': 'silo/menu_browse.png', 'browse_shows': 'silo/episodes.png'}
 LABELS = {'from_start': 30264, 'live': 30265, 'iplayer': 30266, 'catchup': 30267, 'remind': 30268,
           'unremind': 30269, 'remove_recent': 30168, 'resume': 30195, 'play': 30194, 'watched': 30205,
           'unwatched': 30206, 'remove_iplayer': 30263, 'episodes': 30276, 'dismiss': 30180,
@@ -45,7 +47,8 @@ LABELS = {'from_start': 30264, 'live': 30265, 'iplayer': 30266, 'catchup': 30267
           'silo_unwatched': 30206, 'not_interested': 30207, 'interested': 30208, 'play_resume': 30278,
           'play_start': 30279, 'more': 30280, 'request': 30219, 'request_details': 30220,
           'kick_off': 30304, 'second_half': 30305, 'goals': 30306, 'back': 30307, 'multiview': 30311,
-          'reel': 30315, 'catch_up': 30341}
+          'reel': 30315, 'catch_up': 30341, 'details': 30220, 'open': 30356, 'shuffle': 30357,
+          'browse_movies': 30358, 'browse_shows': 30359}
 IPLAYER_LOGO = 'silo/iplayer_logo.png'  # Skyline's
 
 
@@ -198,19 +201,22 @@ def home_tint():
 def silo_entries(title, kind, watched, dismissable, playable, more, resume):
     """A Silo title's panel: its actions and the labels that aren't their usual
     ones. title: what Silo says of it ({} until it has: the same lines, as if
-    on no list)."""
+    on no list). Details (its info page) comes last, before More options, as a
+    request's; not on the info page itself (playable)."""
     found = silo_actions(dismissable, bool(title.get('watchlist')), watched, bool(title.get('not_interested')))
     labels = {}
     if dismissable and not playable and kind in ('movie', 'episode'):
         # Continue Watching: OK twice plays the title, not removes it.
-        found = (['play_resume'] if resume else []) + ['play_start'] + found + (['more'] if more else [])
+        found = (['play_resume'] if resume else []) + ['play_start'] + found + ['details'] + (['more'] if more else [])
         if not resume:
             labels['play_start'] = kodi.string(30194)  # the next episode: nothing to start over
     elif playable and kind in ('movie', 'episode'):
         found = ((['play_resume'] if resume else []) + ['play_start']
                  + [k for k in found if k != 'not_interested' and k != 'interested'] + ['more'])
-    elif playable or more:
+    elif playable:
         found = found + ['more']
+    else:
+        found = found + ['details'] + (['more'] if more else [])
     if 'play_resume' in found:
         labels['play_resume'] = kodi.string(30278) % clock(resume)
     return found, labels
@@ -280,38 +286,91 @@ def run_request(key, target):
                             % urlencode({'mode': mode, 'type': target['type'], 'tmdb': target['tmdb']}))
 
 
+def open_place(card, found):
+    """Open the panel for a card that opens a page of its own rather than a
+    title's (a collection, a box set, a genre, a studio or network) or that
+    only its own OK plays (a catch-up programme the guide no longer has).
+    card: title, sub, plot, picture, logo; shuffle, a collection's or box
+    set's (scope, id) for shuffle.py."""
+    publish({'channel': '', 'live': '', 'note': '', 'style': 'home', 'title': card.get('title') or '',
+             'times': card.get('sub') or '', 'plot': card.get('plot') or '', 'picture': card.get('picture') or '',
+             'logo': card.get('logo') or '',
+             'target': json.dumps({'kind': 'place', 'title': card.get('title') or '', 'shuffle': card.get('shuffle')})}, found)
+    kodi.log('Options: %s: %s' % (card.get('title'), ', '.join(found)))
+    import xbmc
+    xbmc.executebuiltin('ActivateWindow(%d)' % WINDOW)
+    return True
+
+
+def on_the_card(action):
+    """Send the page's focused card an action, once the panel has closed: sent
+    while it's still closing, it goes to the panel and is lost."""
+    import xbmc
+    for _ in range(30):
+        if not xbmc.getCondVisibility('Window.IsVisible(%d)' % WINDOW):
+            break
+        xbmc.sleep(50)
+    xbmc.sleep(100)
+    xbmc.executebuiltin('Action(%s)' % action)
+
+
+def run_place(key, target):
+    """Open, Browse, Watch and Remind me do what OK on the card does, so they
+    are its OK; a genre's page opens on the shows when the skin has
+    silo.rbrowse.media so (Skyline's own page clears it as it closes)."""
+    import xbmc
+    from urllib.parse import urlencode
+    if key == 'shuffle' and target.get('shuffle'):
+        scope, item_id = target['shuffle']
+        xbmc.executebuiltin('RunPlugin(plugin://plugin.video.kodiconnectforsilo/?%s)'
+                            % urlencode({'mode': 'shuffle', 'scope': scope, 'id': item_id}))
+        return
+    if key == 'browse_shows':
+        xbmc.executebuiltin('SetProperty(silo.rbrowse.media,series,home)')
+    on_the_card('ContextMenu' if key == 'more' else 'Select')
+
+
 def run_silo(key, target):
     import xbmc
     from . import context
+    from urllib.parse import quote
     from .serviceclient import ask_service
     plugin = 'plugin://plugin.video.kodiconnectforsilo/'
     if key in ('play_resume', 'play_start'):
         item = {'movieid' if target['type'] == 'movie' else 'episodeid': int(target['dbid'])}
         kodi.jsonrpc('Player.Open', item=item, options={'resume': key == 'play_resume'})
     elif key == 'more':
-        # Kodi's own menu for the focused card, once the panel has closed: sent
-        # while it's still closing, the action goes to the panel and is lost.
-        for _ in range(30):
-            if not xbmc.getCondVisibility('Window.IsVisible(%d)' % WINDOW):
-                break
-            xbmc.sleep(50)
-        xbmc.sleep(100)
-        xbmc.executebuiltin('Action(ContextMenu)')
+        on_the_card('ContextMenu')  # Kodi's own menu for it
+    elif key == 'details':
+        if xbmc.getCondVisibility('Window.IsVisible(movieinformation)'):
+            on_the_card('Select')  # over an info page Kodi can't open a second: OK's own way (context.list_info)
+        else:
+            xbmc.executebuiltin('RunPlugin(%s?mode=info&type=%s&dbid=%s)' % (plugin, target['type'], target['dbid']))
     elif key == 'dismiss':
-        context._dismiss(target['type'], target['dbid'])
+        if context._dismiss(target['type'], target['dbid']):
+            said(30360, target)
     elif key in ('watchlist_add', 'watchlist_remove'):
         answer = ask_service('command/watchlist', timeout=20, id=target['content_id'],
                              add='1' if key == 'watchlist_add' else '0')
         if answer.get('error'):
             kodi.notify(answer['error'])  # as the info page's button
+        else:
+            said(30361 if key == 'watchlist_add' else 30362, target)
     elif key == 'rate':
-        xbmc.executebuiltin('RunPlugin(%s?mode=rate&id=%s&current=%s)' % (plugin, target['content_id'],
-                                                                         target.get('rating') or 0))
+        # say: the title, for the notice (the info page's own buttons show their new state instead).
+        xbmc.executebuiltin('RunPlugin(%s?mode=rate&id=%s&current=%s&say=%s)' % (
+            plugin, target['content_id'], target.get('rating') or 0, quote(target.get('title') or '')))
     elif key in ('silo_watched', 'silo_unwatched'):
-        xbmc.executebuiltin('RunPlugin(%s?mode=mark&type=%s&dbid=%s&action=%s)' % (
-            plugin, target['type'], target['dbid'], 'watched' if key == 'silo_watched' else 'unwatched'))
+        xbmc.executebuiltin('RunPlugin(%s?mode=mark&type=%s&dbid=%s&action=%s&say=%s)' % (
+            plugin, target['type'], target['dbid'], 'watched' if key == 'silo_watched' else 'unwatched',
+            quote(target.get('title') or '')))
     elif key in ('not_interested', 'interested'):
         context._not_interested(target['content_id'], key == 'not_interested')
+
+
+def said(string, target):
+    """A short notice that an action on a title was done, the title above it."""
+    kodi.notify(kodi.string(string), target.get('title') or 'KodiConnectForSilo', 3000)
 
 
 def run_iplayer(key, target):
@@ -327,10 +386,13 @@ def run_iplayer(key, target):
                      playcount=1 if key == 'watched' else 0)
         if key == 'watched' and not iplayer.tell_bbc_watched(target['path']):
             kodi.notify(kodi.string(30277))
+        else:
+            said(30363 if key == 'watched' else 30364, target)
         # The service rebuilds the rows: Continue watching is asked of iPlayer WWW afresh.
         kodi.set_property('tv.refresh', '1')
     elif key == 'remove_iplayer' and target.get('continuing'):
         iplayer.remove_watching(target['continuing'])
+        said(30360, target)
         xbmc.sleep(3000)  # iPlayer WWW tells the BBC, then the service rebuilds the TV page's rows
         kodi.set_property('tv.refresh', '1')
     elif key == 'episodes' and target.get('programme'):
@@ -363,9 +425,9 @@ def open_empty(channel, recent):
     return True
 
 
-def open_for(name, start=None, recent='', now=None):
+def open_for(name, start=None, recent='', now=None, quiet=False):
     """Open the panel for the channel's programme (start: when it started;
-    None: the one on now). Whether it opened."""
+    None: the one on now). Whether it opened; quiet: no notice when not."""
     # Here, not at the top: the panel opens for Silo titles too (Home's,
     # the info page's Menu), which need neither.
     from . import banner, fromstart, moments
@@ -375,7 +437,8 @@ def open_for(name, start=None, recent='', now=None):
     if channel and not show and start is None and recent.isdigit():
         return open_empty(channel, recent)
     if not show:
-        kodi.notify('Not in the guide')
+        if not quiet:
+            kodi.notify('Not in the guide')
         return False
     from . import iplayer, tvrows
     when = 'past' if show['end'] <= now else 'now' if show['start'] <= now else 'future'
@@ -499,6 +562,8 @@ def run(n):
         return run_silo(key, target)
     if target.get('kind') == 'request':
         return run_request(key, target)
+    if target.get('kind') == 'place':
+        return run_place(key, target)
     from . import banner, fromstart  # a programme's actions (Live TV)
     showing = target.get('showing') or {}
     if key == 'catch_up':
@@ -550,7 +615,8 @@ def run(n):
         kodi.jsonrpc('Player.Open', item={'broadcastid': int(target['broadcastid'])})
     elif key in ('remind', 'unremind'):
         from . import tvrows
-        tvrows.toggle_reminder(str(target['start']), [str(target['channelid'])], target.get('title') or '')
+        on = tvrows.toggle_reminder(str(target['start']), [str(target['channelid'])], target.get('title') or '')
+        kodi.notify(kodi.string(30223 if on else 30224) % (target.get('title') or ''))  # as the TV page's cards
         kodi.set_property('tv.refresh', '1')  # the TV page's cards say so
     elif key == 'remove_recent' and str(target.get('recent') or '').isdigit():
         from .channels import forget as forget_channel
