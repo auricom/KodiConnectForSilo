@@ -306,18 +306,26 @@ def test_an_info_pages_silo_lookups_are_asked_at_once(monkeypatch):
             together.wait()
             raise requests.ConnectionError('unreachable')  # the page goes without it, as before
 
+    themes = []
+
     class Service(object):
         client = Client()
 
         def offer_theme(self, item):
-            pass
+            themes.append(item)
+
+        def title_videos(self, content_id, item):
+            return []
 
         def also_in(self, content_id):
             together.wait()
             return [{'title': 'Mendes'}]
     monkeypatch.setattr(commands.kodi, 'setting', lambda key: '1080p')
-    answer = commands.handle(Service(), 'tint', {'id': 'movie-1', 'also_in': '1', 'tracks': '1'})
-    assert answer['also_in'] == [{'title': 'Mendes'}] and answer['watchlist'] == 'true' and answer['rating'] == ''
+    answer = commands.page_answer(Service(), 'movie-1')
+    assert answer['also_in'] == [{'title': 'Mendes'}] and answer['watchlist'] == 'true' and 'rating' not in answer
+    assert not themes  # a card in focus, not its page: no theme tune
+    commands.page_answer(Service(), 'movie-1', opening=True)
+    assert themes == [film]
     assert answer['tracks']['audio'] and answer['tracks']['subtitles'] == ''
 
 

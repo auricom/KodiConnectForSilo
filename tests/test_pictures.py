@@ -526,10 +526,10 @@ def test_the_service_runs_it(monkeypatch):
     service = service_module.Service.__new__(service_module.Service)
     nothing = lambda *args: None  # noqa: E731
     vars(service).update(version='1', port=PORT, relay=SimpleNamespace(token='t', start=nothing), cameras=source,
-                         multiview=source, pictures=source, youtube=source, on_show=source, custom_rows=source,
+                         multiview=source, pictures=source, youtube=source, pages=source, on_show=source, custom_rows=source,
                          monitor=SimpleNamespace(waitForAbort=lambda seconds: True), close_leftover_sessions=nothing,
                          start_quickly=nothing, sync_keymap=nothing, later=nothing, shut_down=nothing, playback=None)
     monkeypatch.setattr(service_module.subtitlebrightness, 'restore', nothing)
     monkeypatch.setattr(service_module.skinoptions, 'state', nothing)
     service.run()
-    assert 'silokodi-pictures' in started and 'silokodi-youtube' in started
+    assert {'silokodi-pictures', 'silokodi-youtube', 'silokodi-pages'} <= set(started)

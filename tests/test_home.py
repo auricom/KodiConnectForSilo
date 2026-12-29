@@ -5,6 +5,7 @@ settings send, and the plugin's and Home menu key's side."""
 from resources.lib.silokodi import context, plugin, serviceclient
 from resources.lib.silokodi import rows as home_cards
 from resources.lib.silokodi import service as service_module
+from silo_fakes import Pages
 
 SHOW = {'title': 'MobLand', 'episode': 10, 'watchedepisodes': 3, 'art': {}}
 EPISODE = {'title': 'Birdland', 'season': 2, 'episode': 5, 'showtitle': 'MobLand', 'art': {}}
@@ -286,6 +287,7 @@ def test_rate_keeps_the_rating_between_0_and_10():
     host = service([])
     rated = []
     host.client = type('C', (), {'rate': lambda self, item_id, rating: rated.append((item_id, rating))})()
+    host.pages = Pages()
     assert host.command('rate', {'id': 'movie-1', 'rating': '9'}) == {'rating': '9'}  # four and a half stars
     assert host.command('rate', {'id': 'movie-1', 'rating': '12'}) == {'rating': '10'}
     assert host.command('rate', {'id': 'movie-1', 'rating': '0'}) == {'rating': '0'}

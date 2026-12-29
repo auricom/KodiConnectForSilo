@@ -32,7 +32,7 @@ class Window(object):
 
 
 def test_the_page_carries_its_details_box_set_and_trail(monkeypatch):
-    shown, trail = [], []
+    shown, trail, tokens = [], [], []
     item = Item()
     # The Details section's writers and countries come in the same call (extra).
     monkeypatch.setattr(plugin, 'details_of', lambda kind, dbid, extra=(): (
@@ -42,12 +42,12 @@ def test_the_page_carries_its_details_box_set_and_trail(monkeypatch):
     monkeypatch.setattr(plugin.mapping, 'content_id_from_path', lambda path: 'movie-1')
     # The stored track choices come back for both kinds: the loop over them
     # once took the page's own kind's name, so the page thought it showed 'subtitles'.
-    monkeypatch.setattr(plugin, 'ask_service', lambda path, **query: {
+    monkeypatch.setattr(plugin, 'ask_service', lambda path, **query: tokens.append(query['page']) or {
         'tint': 'FF443534', 'tracks': {'audio': '', 'subtitles': 'Off'},
         'page_colours': {'silo.tint.base': '6B443534', 'silo.tint.accent': '4D4B3428', 'silo.tint.shadow': '8C161111'}})
     monkeypatch.setattr(plugin, 'info_lists', lambda *args: None)
     monkeypatch.setattr(plugin.xbmcgui, 'Window', Window)
-    monkeypatch.setattr(infotrail, 'shown', lambda listitem, params, how, restore: trail.append(params))
+    monkeypatch.setattr(infotrail, 'shown', lambda listitem, params, how, restore, token: trail.append(params) or tokens.append(token))
     monkeypatch.setattr(plugin.xbmcgui, 'Dialog', lambda: type('D', (), {'info': lambda self, li: shown.append(li)})())
     plugin.info('movie', '3')
     assert shown == [item]
@@ -56,6 +56,7 @@ def test_the_page_carries_its_details_box_set_and_trail(monkeypatch):
     assert item.props['silo.set_id'] == '7'  # its box set's row
     assert item.props['silo.subtitles.choice'] == 'Off' and item.props['silo.tint.base'] == '6B443534'
     assert trail == [{'mode': 'info', 'type': 'movie', 'dbid': '3'}]
+    assert tokens[0] and tokens[0] == tokens[1]  # the service knows the page it answered
 
 
 def test_a_films_page_gets_an_empty_episode_row_not_a_failed_one(monkeypatch):
@@ -98,3 +99,13 @@ def test_a_show_opens_on_its_first_unwatched_episode(monkeypatch):
     assert {'field': 'season', 'operator': 'greaterthan', 'value': '0'} in params['filter']['and']  # Specials aside
     del found[:]
     assert plugin.next_episode(41) == ('', '')  # every episode watched: its first season
+
+
+def test_a_page_opened_before_silo_answered_leaves_those_rows_to_the_skin(monkeypatch, tmp_path):
+    # No path: the skin lists them through the plugin, which asks Silo itself.
+    item = Item()
+    monkeypatch.setattr(plugin.kodi, 'profile_dir', lambda: str(tmp_path))
+    plugin.info_lists(item, [], None, None)
+    assert set(item.props) == {'silo.cast_file'}
+    plugin.info_lists(item, [], [], [])
+    assert set(item.props) == {'silo.cast_file', 'silo.videos_file', 'silo.also_file'}

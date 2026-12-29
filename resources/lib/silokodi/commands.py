@@ -111,31 +111,33 @@ def top10(service, query):
 
 # ----- a title -----
 
-def tint(service, query):
-    # For an info page opened by the plugin: the title's ambient tint,
-    # its trailer, (a film or series) whether it's on the watchlist and
-    # your rating, and (videos=1) its videos.
-    try:
-        item = service.client.item(query.get('id') or '')
-    except SILO_ERRORS:
-        return {'tint': ''}
+def page(service, query):
+    # An info page the plugin is opening (page: its token): what Silo has
+    # for it, as kept (pageanswers.py), or {} for none yet.
+    return service.pages.open(query.get('id') or '', query.get('page') or '')
+
+
+def page_answer(service, content_id, opening=False):
+    """What Silo has for a title's info page: its ambient tint and colours,
+    trailer and videos, the collections it's in, a film's or episode's track
+    choices, and whether a film or series is on the watchlist and your
+    rating. A part Silo doesn't give is left out. opening: the page is, and
+    has the show's theme tune."""
+    item = service.client.item(content_id)
     answer = {'tint': mapping.ambient_tint(item.get('poster_thumbhash') or ''),
-              'trailer': mapping.trailer_key(item), 'watchlist': '', 'rating': ''}
+              'trailer': mapping.trailer_key(item), 'series': item.get('series_id') or ''}
     # The page's colours as Silo's apps sample them, from the backdrop (else the poster).
     colours = pagefacts.tints(item.get('backdrop_thumbhash') or item.get('poster_thumbhash') or '')
     if colours:
         answer['tint'] = colours['base']
     answer['page_colours'] = pagefacts.page_colours(colours)
-    service.offer_theme(item)
-    content_id = item.get('content_id') or query.get('id')
-    lookups = {}
-    if query.get('videos') == '1':
-        # Its Trailers & More row, from the same lookup.
-        lookups['videos'] = functools.partial(service.title_videos, content_id, item)
-    if query.get('also_in') == '1':
-        # Its Also In row, with the rest (one call from the info page).
-        lookups['also_in'] = functools.partial(service.also_in, content_id)
-    want_tracks = query.get('tracks') == '1' and item.get('type') in ('movie', 'episode')
+    if opening:
+        service.offer_theme(item)
+    content_id = item.get('content_id') or content_id
+    # Its Trailers & More row, from the same lookup, and its Also In row.
+    lookups = {'videos': functools.partial(service.title_videos, content_id, item),
+               'also_in': functools.partial(service.also_in, content_id)}
+    want_tracks = item.get('type') in ('movie', 'episode')
     if want_tracks:
         # The Audio and Subtitles choices kept on Silo, for the info line.
         lookups.update(('pref:' + kind, call) for kind, call in track_lookups(service, item).items())
@@ -201,6 +203,7 @@ def track_set(service, query):
         choice = trackchoice.AUTO
     else:
         service.client.request('PUT', PREF_PATHS[kind] % key, body=body)
+    service.pages.forget(item.get('series_id') or item.get('content_id') or query.get('id'))
     options, _ = _options(kind, version, None)
     return {'line': trackchoice.line(options, choice)}
 
@@ -237,7 +240,9 @@ def watchlist(service, query):
     else:
         service.client.remove_from_watchlist(content_id)
     service.personal.refresh_soon(['/watchlist'])
-    return {'watchlist': 'true' if query.get('add') == '1' else 'false'}
+    on_it = 'true' if query.get('add') == '1' else 'false'
+    service.pages.edit(content_id, watchlist=on_it)
+    return {'watchlist': on_it}
 
 
 def rate(service, query):
@@ -247,6 +252,7 @@ def rate(service, query):
     except ValueError as error:
         return {'error': str(error)}
     service.client.rate(query.get('id') or '', rating)
+    service.pages.edit(query.get('id') or '', rating=str(rating))
     return {'rating': str(rating)}
 
 
@@ -537,7 +543,7 @@ COMMANDS = {
     'info_restore': info_restore, 'camera': camera, 'multiview': multiview,
     'signed_in': signed_in, 'profile_switched': profile_switched, 'signout': signout, 'fresh_token': fresh_token,
     'sync': sync('sync'), 'fullsync': sync('fullsync'), 'reset': sync('reset'), 'top10': top10,
-    'tint': tint, 'tracks': tracks, 'track_set': track_set, 'watchlist': watchlist, 'rate': rate, 'card': card, 'not_interested': not_interested,
+    'page': page, 'tracks': tracks, 'track_set': track_set, 'watchlist': watchlist, 'rate': rate, 'card': card, 'not_interested': not_interested,
     'dismiss': dismiss, 'recents_remove': recents_remove, 'also_in': also_in, 'videos': videos, 'person': person,
     'subtitle_search': subtitle_search, 'subtitle_get': subtitle_get, 'direct_check': direct_check,
     'sections': sections, 'requests': request_cards, 'request_detail': request_detail, 'request': request,

@@ -75,17 +75,28 @@ def load(key, default):
     return value if isinstance(value, type(default)) else default
 
 
-def shown(listitem, open_params, how='fresh', restore=None):
+def new_token():
+    return uuid.uuid4().hex[:12]
+
+
+def showing(token):
+    """Whether the page with this token is the one open."""
+    return bool(xbmc.getCondVisibility('Window.IsVisible(movieinformation)') and
+                xbmc.getInfoLabel('Window(movieinformation).Property(silo.page_token)') == token)
+
+
+def shown(listitem, open_params, how='fresh', restore=None, token=None):
     """Note the page about to open (open_params: how to open it again) and
-    give it its token; with restore, have the service focus the card picked
-    (and reopen the person page) once it shows."""
+    give it its token (one of new_token's already told the service); with
+    restore, have the service focus the card picked (and reopen the person
+    page) once it shows."""
     home = xbmcgui.Window(10000)
     came_from = picked(home.getProperty(FROM))
     home.clearProperty(FROM)
     if came_from and came_from['control'] == 'person':
         came_from['person'] = {field: home.getProperty('silo.person.%s' % field) for field in PERSON_FIELDS}
     trail = next_trail(load(TRAIL, []), load(PAGE, {}), came_from, how)
-    token = uuid.uuid4().hex[:12]
+    token = token or new_token()
     kodi.set_property(TRAIL, json.dumps(trail))
     kodi.set_property(PAGE, json.dumps({'open': open_params, 'token': token}))
     kodi.set_property(TOKEN, token if trail else '')
@@ -124,10 +135,7 @@ def restore(token, wanted, monitor=None):
             monitor.waitForAbort(0.1)
         return False
 
-    def page():
-        return (xbmc.getCondVisibility('Window.IsVisible(movieinformation)') and
-                xbmc.getInfoLabel('Window(movieinformation).Property(silo.page_token)') == token)
-    if not wait(page, PAGE_WAIT):
+    if not wait(lambda: showing(token), PAGE_WAIT):
         return
     person = wanted.get('person')
     control = wanted.get('control')

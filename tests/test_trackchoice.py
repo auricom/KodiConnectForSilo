@@ -2,6 +2,7 @@
 """The info page's Audio and Subtitles buttons (trackchoice.py and its commands)."""
 from resources.lib.silokodi import commands, trackchoice
 from resources.lib.silokodi.api import ApiError
+from silo_fakes import Pages
 
 VERSION = {
     'file_id': 7, 'resolution': '2160p', 'effective_audio_track_index': 0,
@@ -113,7 +114,7 @@ class Client(object):
 
 
 def host(client):
-    return type('S', (), {'client': client})()
+    return type('S', (), {'client': client, 'pages': Pages()})()
 
 
 def test_the_tracks_command_lists_the_file_play_would_start(monkeypatch):

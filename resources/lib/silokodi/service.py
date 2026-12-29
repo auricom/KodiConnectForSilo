@@ -2,6 +2,7 @@
 """The background service: owns the Silo session, keeps the library synced,
 listens for Silo's realtime events and reports playback."""
 import datetime
+import functools
 import gc
 import hashlib
 import itertools
@@ -19,7 +20,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from . import api
 from .api import ApiError, SignedOut, SiloClient
@@ -151,6 +152,7 @@ AVATAR_TYPES = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'
 STARTUP_QUIET = 60
 PAGE_LOADING = 6  # seconds a page's rows show while they start loading (then empty ones hide)
 DETAILS_SAVE_INTERVAL = 30
+PAGES_SAVE_INTERVAL = 300  # also as the service stops
 # Direct paths' folder pairs in the Playback settings (direct_silo_N, direct_kodi_N).
 DIRECT_FOLDERS = 3
 
@@ -516,6 +518,11 @@ class Service(object):
         # Titles' pictures saved before they're first shown (pictures.py).
         self.pictures = pictures.Pictures(self.db, self.port, self.monitor,
                                           lambda: self.store.signed_in and self.db.meta('first_sync_done'))
+        # Info pages' details from Silo, before they're opened.
+        self.pages = pageanswers.PageAnswers(
+            functools.partial(commands.page_answer, self), lambda kind, dbid: (self.db.by_kodi(kind, dbid) or {}).get('content_id'),
+            lambda: '%s|%s' % (self.store.get('server_url') or '', self.store.get('profile_id') or ''), self.monitor,
+            failures=commands.SILO_ERRORS, ready=lambda: self.store.signed_in)
         self.youtube = youtubeahead.YouTubeAhead(self.monitor)  # its TV screen loaded before it's opened
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a
@@ -570,7 +577,7 @@ class Service(object):
         self.native_counts = {}  # Kodi library row path -> has items, for native_token
         self.native_recheck = False  # set by a library change while a row is held back
         self.next_recheck = None  # when to confirm the details loaded from disk
-        self.next_save = 0
+        self.next_save = self.next_pages_save = 0
         # The skin's layout as last published, and the pages viewed so far:
         # a page's rows load only once it has been opened (Home always).
         self.layout = {}
@@ -651,7 +658,7 @@ class Service(object):
         custom.start()
         for target, name in ((self.cameras.watch, 'silokodi-cameras'), (self.cameras.watch_rings, 'silokodi-doorbell'),
                              (self.multiview.watch, 'silokodi-multiview'), (self.pictures.watch, 'silokodi-pictures'),
-                             (self.youtube.watch, 'silokodi-youtube')):
+                             (self.youtube.watch, 'silokodi-youtube'), (self.pages.watch, 'silokodi-pages')):
             thread = threading.Thread(target=target, name=name)
             thread.daemon = True
             thread.start()
@@ -677,6 +684,7 @@ class Service(object):
                  ('relay', self.relay.stop),
                  ('events', self.stop_listener),
                  ('details', self.save_details),
+                 ('pages', self.pages.save),
                  ('playback', lambda: self.playback.on_stopped(self.player.last_time)),
                  ('worker', lambda: (self.tasks.put((-1, next(self.task_number), None)),
                                      worker.join(WORKER_STOP_WAIT))),
@@ -812,6 +820,9 @@ class Service(object):
         if now >= self.next_save and self.details.dirty:
             self.next_save = now + DETAILS_SAVE_INTERVAL
             self.save_details()
+        if now >= self.next_pages_save and self.pages.dirty:
+            self.next_pages_save = now + PAGES_SAVE_INTERVAL
+            self.pages.save()
         catalog = self.library_events.due() + self.item_events.due()
         if catalog:
             self.kept_rows.clear()  # their titles may have changed
@@ -888,6 +899,7 @@ class Service(object):
         loaded = self.details.load(self.details_path())
         if loaded:
             self.next_recheck = time.time() + STARTUP_QUIET
+        self.pages.load()
         self.layout = self.db.meta('layout') or {}
         # The ranked rows the layout was made with: rows a skin loads before
         # the layout is published again still get their numbers.

@@ -1783,9 +1783,9 @@ def test_the_info_pages_extras_bring_its_videos_from_the_same_lookup():
     service = service_module.Service.__new__(service_module.Service)
     service.client = Client()
     service.offer_theme = lambda item: None
-    answer = commands.tint(service, {'id': 'show-1', 'videos': '1'})
+    service.also_in = lambda content_id: []
+    answer = commands.page_answer(service, 'show-1')
     assert [video['key'] for video in answer['videos']] == ['abc'] and looked_up == ['show-1']
-    assert 'videos' not in commands.tint(service, {'id': 'show-1'})
 
 
 def test_main_rating_follows_the_skins_switches(syncer, open_kodi, kodi_db_path, query):

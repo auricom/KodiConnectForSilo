@@ -11,6 +11,7 @@ import pytest
 from resources.lib.silokodi import commands, kodi, quickstart
 from resources.lib.silokodi import service as service_module
 from resources.lib.silokodi.api import ApiError
+from silo_fakes import Pages
 
 
 def bare_service(**attrs):
@@ -73,7 +74,8 @@ def ticking_service(**attrs):
     store = type('Store', (), {'signed_in': True, 'changed_on_disk': lambda self: False})()
     service = bare_service(
         store=store, next_sync=0, next_progress=time.time() + 60, listener=None, native_recheck=False,
-        layout={}, home_cards_due=0, next_recheck=None, next_save=time.time() + 60, personal_due=False,
+        layout={}, home_cards_due=0, next_recheck=None, next_save=time.time() + 60, next_pages_save=0, pages=Pages(),
+        personal_due=False,
         deferred=[], library_update_pending=False, library_events=Events(), item_events=Events(),
         personal_events=type('Personal', (), {'due': lambda self: False})(),
         details=type('Details', (), {'dirty': False})(),
@@ -203,14 +205,14 @@ def test_stopping_frees_the_relay_port_even_when_a_step_fails(logged):
     worker = threading.Thread(target=lambda: None)
     worker.start()
     service = bare_service(
-        relay=relay, stop_listener=lambda: done.append('events'), save_details=fail,
+        relay=relay, stop_listener=lambda: done.append('events'), save_details=fail, pages=Pages(),
         playback=type('Playback', (), {'on_stopped': lambda self, seconds: done.append('playback')})(),
         player=type('Player', (), {'last_time': 12.0})(),
         db=type('DB', (), {'close': lambda self: done.append('database')})())
     started = time.time()
     service.shut_down(worker)
     assert time.time() - started < 5  # inside the time Kodi allows
-    assert done == ['events', 'playback', 'database']
+    assert done == ['events', 'playback', 'database'] and service.pages.saved == 1
     assert ('log_warning', "Stopping (timers): 'Service' object has no attribute 'timers_lock'") in logged
     assert ('log_warning', "Stopping (details): Unknown addon id 'plugin.video.kodiconnectforsilo'.") in logged
     again = socket.socket()
@@ -267,7 +269,7 @@ class Client(object):
 
 
 def commanding(client=None, **attrs):
-    service = bare_service(client=client or Client())
+    service = bare_service(client=client or Client(), pages=Pages())
     service.personal = type('Personal', (), {'refresh_soon': lambda self, paths=None: service.__dict__
                                              .setdefault('refreshed', []).append(paths)})()
     service.home_cards_soon = lambda delay=2: service.__dict__.setdefault('cards_in', []).append(delay)
@@ -281,6 +283,7 @@ def test_the_watchlist_command_adds_and_removes_and_refreshes_the_list():
     assert commands.handle(service, 'watchlist', {'id': 'm1'}) == {'watchlist': 'false'}
     assert service.client.calls == [('add_to_watchlist', 'm1'), ('remove_from_watchlist', 'm1')]
     assert service.refreshed == [['/watchlist'], ['/watchlist']]
+    assert service.pages.told == [('m1', {'watchlist': 'true'}), ('m1', {'watchlist': 'false'})]  # its next page's
 
 
 def test_a_command_silo_refuses_answers_its_error(monkeypatch):
@@ -300,6 +303,7 @@ def test_rating_is_kept_to_silos_zero_to_ten():
     assert commands.handle(service, 'rate', {'id': 's1', 'rating': '-2'}) == {'rating': '0'}
     assert 'error' in commands.handle(service, 'rate', {'id': 's1', 'rating': 'lots'})
     assert service.client.calls == [('rate', 's1', 10), ('rate', 's1', 0)]
+    assert service.pages.told == [('s1', {'rating': '10'}), ('s1', {'rating': '0'})]
 
 
 def test_an_episodes_card_menu_is_about_its_show():

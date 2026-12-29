@@ -1255,7 +1255,8 @@ def info(kind, dbid, how='fresh', restore=None):
     if item:
         url, listitem, _ = item
         listitem.setPath(url)
-        videos, also = [], None
+        from . import infotrail
+        videos, also, token = None, None, infotrail.new_token()
         content_id = mapping.content_id_from_path(url)
         if not content_id and kind == 'tvshow':
             # A show opens from its library path (videodb://), which has no
@@ -1268,9 +1269,13 @@ def info(kind, dbid, how='fresh', restore=None):
             listitem.setProperty('silo.season_path', season)
             listitem.setProperty('silo.next_episode', number)
         if content_id:
-            extra = ask_service('command/tint', timeout=5, id=content_id, videos=1, also_in=1, tracks=1)
-            videos = extra.get('videos') or []
-            also = extra.get('also_in')
+            # A toggle on an earlier page doesn't carry over to this one. Before
+            # asking: the service tells the open page through these what has changed.
+            for name in ('watchlist', 'myrating', 'audio', 'subtitles'):
+                xbmcgui.Window(12003).clearProperty('silo.%s.for' % name)
+            # As kept, at once (pageanswers.py): the page doesn't wait for Silo.
+            extra = ask_service('command/page', timeout=2, id=content_id, page=token)
+            videos, also = extra.get('videos'), extra.get('also_in')
             listitem.setProperty('silo.tint', extra.get('tint') or '')
             # Its colours as Silo's apps lay them on the page (pagefacts.page_colours).
             listitem.setProperties(extra.get('page_colours') or pagefacts.page_colours({}))
@@ -1284,22 +1289,17 @@ def info(kind, dbid, how='fresh', restore=None):
             listitem.setProperty('silo.watchlist', extra.get('watchlist') or '')
             # Its Rate button: the profile's rating (1 to 10), '0' not rated ('' no button).
             listitem.setProperty('silo.myrating', extra.get('rating') or '')
-            # A toggle on an earlier page doesn't carry over to this one.
-            xbmcgui.Window(12003).clearProperty('silo.watchlist.for')
-            xbmcgui.Window(12003).clearProperty('silo.myrating.for')
-            xbmcgui.Window(12003).clearProperty('silo.audio.for')
-            xbmcgui.Window(12003).clearProperty('silo.subtitles.for')
         if kind == 'movie' and details.get('setid'):
             # Its box set (Silo's, as Kodi's movie set), for the page's row of the set's films.
             listitem.setProperty('silo.set_id', str(details['setid']))
             listitem.setProperty('silo.set_title', details.get('set') or '')
         # Its Details section: what Kodi knows of it, writers and countries too.
         listitem.setProperties(pagefacts.properties(kind, details))
-        info_lists(listitem, home_cards.cast_entries(details.get('cast')), home_cards.video_entries(videos),
+        info_lists(listitem, home_cards.cast_entries(details.get('cast')),
+                   None if videos is None else home_cards.video_entries(videos),
                    None if also is None else home_cards.also_in_entries(also))
         xbmcgui.Window(12003).clearProperty('silo.marked')
-        from . import infotrail
-        infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore)
+        infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore, token)
         closed = threading.Event()
         if kind != 'movie':
             from . import pagerow
@@ -1320,12 +1320,14 @@ def info_lists(listitem, cast, videos, also=None):
     """The info page's Cast & Crew, Trailers & More and Also In rows as
     files (a Silo-style skin lists silo.cast_file, silo.videos_file and
     silo.also_file), so they show with the page: listed by the plugin, each
-    waited for its own Python. also None: not known, the skin asks the plugin."""
+    waited for its own Python. videos or also None: not known, the skin asks
+    the plugin."""
     folder = os.path.join(kodi.profile_dir(), 'info')
     try:
         os.makedirs(os.path.join(folder, home_cards.EMPTY), exist_ok=True)
         listitem.setProperty('silo.cast_file', home_cards.info_list_path(folder, 'cast', cast))
-        listitem.setProperty('silo.videos_file', home_cards.info_list_path(folder, 'videos', videos))
+        if videos is not None:
+            listitem.setProperty('silo.videos_file', home_cards.info_list_path(folder, 'videos', videos))
         if also is not None:
             listitem.setProperty('silo.also_file', home_cards.info_list_path(folder, 'also', also))
         home_cards.prune_info_files(folder)

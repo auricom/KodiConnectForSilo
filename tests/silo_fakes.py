@@ -160,3 +160,20 @@ class FakeSilo(object):
 
     def url(self, path):
         return self.server_url + path if path.startswith('/') else path
+
+
+class Pages(object):
+    """The info pages' kept answers (pageanswers.PageAnswers): what a command tells them."""
+    dirty = False
+
+    def __init__(self):
+        self.told, self.saved = [], 0
+
+    def edit(self, content_id, **values):
+        self.told.append((content_id, values))
+
+    def forget(self, series_id):
+        self.told.append((series_id, None))
+
+    def save(self):
+        self.saved += 1
