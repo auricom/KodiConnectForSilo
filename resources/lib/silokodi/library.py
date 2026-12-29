@@ -10,13 +10,13 @@ from .mapping import NEW_EPISODE_DAYS
 
 MOVIE_FIELDS = ['title', 'plot', 'year', 'rating', 'ratings', 'runtime', 'genre', 'mpaa', 'art', 'resume',
                 'playcount', 'file', 'premiered', 'streamdetails', 'dateadded', 'lastplayed', 'tagline', 'studio',
-                'cast', 'director', 'setid', 'set']
+                'cast', 'director', 'setid', 'set', 'sorttitle']
 EPISODE_FIELDS = ['title', 'plot', 'rating', 'ratings', 'runtime', 'art', 'resume', 'playcount', 'file',
                   'firstaired', 'showtitle', 'season', 'episode', 'tvshowid', 'streamdetails', 'dateadded',
                   'lastplayed', 'cast', 'director']
 CAST_LIMIT = 20
 SHOW_FIELDS = ['title', 'plot', 'year', 'rating', 'ratings', 'genre', 'mpaa', 'art', 'file', 'premiered',
-               'studio', 'episode', 'watchedepisodes', 'cast']
+               'studio', 'episode', 'watchedepisodes', 'cast', 'sorttitle']
 
 
 def details_of(kind, kodi_id, shows=None, extra=()):

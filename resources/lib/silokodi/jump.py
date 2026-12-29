@@ -7,8 +7,8 @@ jumps when a letter is typed), so a Silo-style skin's bar sends
     NotifyAll(silokodi,jump.<list id>.<letter>)
 
 and the service, already running, finds the item in the list's sort letters
-(a binary search: the list is sorted by title) and selects it. '#' is the
-first title, whatever it starts with.
+(a binary search: the list is sorted by title, A-Z or Z-A) and selects it.
+'#' is the titles before A: in an A-Z list its first, whatever it starts with.
 """
 import unicodedata
 
@@ -27,14 +27,17 @@ def letter_key(letter):
 
 def first_from(letter, count, letter_at, start=0):
     """The index of the first item, from `start`, whose letter is `letter`
-    or after it (the last item when none is); letter_at(i) gives an item's."""
-    if letter == '#':
-        return start
+    or past it in the list's order (the last item when none is); letter_at(i)
+    gives an item's."""
     wanted = letter_key(letter)
+    # Z-A: the same search with the order turned round.
+    turn = -1 if letter_key(letter_at(count - 1)) < letter_key(letter_at(start)) else 1
+    if turn == 1 and not wanted:
+        return start
     low, high = start, count
     while low < high:
         middle = (low + high) // 2
-        if letter_key(letter_at(middle)) < wanted:
+        if letter_key(letter_at(middle)) * turn < wanted * turn:
             low = middle + 1
         else:
             high = middle

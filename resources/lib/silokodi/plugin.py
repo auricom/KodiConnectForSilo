@@ -1561,6 +1561,9 @@ def library_item(kind, kodi_id, shows=None, cached=None):
     tag.setDbId(kodi_id)
     tag.setMediaType(kind)
     tag.setTitle(details.get('title') or '')
+    # A skin's list sorted by it matches the library's own ("A Film" under F).
+    if details.get('sorttitle'):
+        tag.setSortTitle(details['sorttitle'])
     tag.setPlot(details.get('plot') or '')
     if details.get('rating'):
         tag.setRating(float(details['rating']))
