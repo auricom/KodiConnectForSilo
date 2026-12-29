@@ -7,6 +7,7 @@ Silo session goes through the service's loopback relay.
 import json
 import os
 import re
+import threading
 import time
 
 try:
@@ -1299,10 +1300,14 @@ def info(kind, dbid, how='fresh', restore=None):
         xbmcgui.Window(12003).clearProperty('silo.marked')
         from . import infotrail
         infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore)
+        closed = threading.Event()
         if kind != 'movie':
             from . import pagerow
-            kodi.background('page-row', pagerow.place)
-        xbmcgui.Dialog().info(listitem)
+            kodi.background('page-row', pagerow.place, closed)
+        try:
+            xbmcgui.Dialog().info(listitem)
+        finally:
+            closed.set()
 
 
 # The info page's Details section reads more than library.details_of does for

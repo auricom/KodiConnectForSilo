@@ -19,7 +19,7 @@ class Kodi(object):
     def executebuiltin(self, action):
         self.did.append(action)
 
-    def waitForAbort(self, seconds):
+    def wait(self, seconds):  # the page's closed event
         self.waits += 1
         return self.waits > 200
 
@@ -52,3 +52,11 @@ def test_a_row_already_there_or_numbered_otherwise_is_left(run, monkeypatch):
 
 def test_a_page_that_never_shows_or_closes_ends_it(run):
     assert run(look('64,15', '5', '15'), shown=False).did == []
+
+
+def test_it_ends_with_the_page(run, monkeypatch):
+    fake = Kodi([look('')])
+    fake.wait = lambda seconds: True  # closed
+    monkeypatch.setattr(pagerow, 'xbmc', fake)
+    pagerow.place(fake)
+    assert fake.did == []

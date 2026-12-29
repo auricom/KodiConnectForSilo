@@ -30,12 +30,13 @@ def step(wanted):
     return (int(row), int(number) - int(now)) if now.isdigit() else None
 
 
-def place(monitor=None):
-    """Beside the page's Dialog().info: wait for the page and its row, and move it once."""
-    monitor = monitor or xbmc.Monitor()
+def place(closed):
+    """Beside the page's Dialog().info: wait for the page and its row, and move
+    it once. closed: an event, set once the page has closed (a thread left
+    behind would keep the add-on's interpreter from the next call)."""
     end = time.time() + PAGE_WAIT
     while not xbmc.getCondVisibility(PAGE):
-        if time.time() > end or monitor.waitForAbort(LOOK):
+        if time.time() > end or closed.wait(LOOK):
             return
     end = time.time() + ROW_WAIT
     while time.time() < end and xbmc.getCondVisibility(PAGE):
@@ -44,5 +45,5 @@ def place(monitor=None):
             if found[1]:
                 xbmc.executebuiltin('Control.Move(%d,%d)' % found)
             return
-        if monitor.waitForAbort(LOOK):
+        if closed.wait(LOOK):
             return
