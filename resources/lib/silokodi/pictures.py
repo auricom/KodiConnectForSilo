@@ -21,8 +21,8 @@ short of room. An opened show's wait for neither the remote nor its theme tune."
 import os
 import shutil
 import sqlite3
+import threading
 import time
-from collections import deque
 from itertools import groupby
 from urllib.parse import quote
 
@@ -35,6 +35,7 @@ KINDS = ('poster', 'clearlogo', 'fanart')  # in the order they're saved: what a 
 NEWEST = 40  # films, and shows, whose pictures don't wait for the remote to rest: about what their first rows hold
 FEW = 5  # episodes' pictures saved for each place a show opens on: a page shows three and the edge of a fourth
 BEFORE = 2  # of them before the episode it opens on, which a page puts third at most
+PAGES = 3  # opened seasons remembered until their pictures are saved, the last opened first
 MOST = 60  # of an opened season's pictures: a daily show's can have hundreds
 REST = 60  # seconds since the remote was used, for the rest of the library
 FIRST = 45  # seconds after a start: Home has its own pictures to draw
@@ -149,12 +150,27 @@ class Pictures(object):
         self.due = time.time() + FIRST
         self.began = self.due - SETTLE  # when the last round did (a change as Kodi starts waits for FIRST too)
         self.changed = False  # titles or their pictures changed: look again now
-        self.opened = deque(maxlen=1)  # (show's id, season) of the page opened last, until its pictures are saved
+        self.opened = []  # (show's id, season) of the pages opened, the last one last, until their pictures are saved
+        self.opened_lock = threading.Lock()
         self.failures = {}  # address -> times it failed
 
     def show_opened(self, show_id, season):
-        """A show's page lists this season: its other pictures are wanted next."""
-        self.opened.append((show_id, season))
+        """A show's page lists this season: its other pictures are wanted next.
+        An episode's page lists the show's first season for a moment before
+        its own, and the two can arrive in either order: both are kept."""
+        page = (show_id, season)
+        with self.opened_lock:
+            self.opened = ([other for other in self.opened if other != page] + [page])[-PAGES:]
+
+    def take_opened(self):
+        with self.opened_lock:
+            return self.opened.pop()
+
+    def put_back(self, page):
+        """One not finished: after those opened since."""
+        with self.opened_lock:
+            if page not in self.opened:
+                self.opened = ([page] + self.opened)[-PAGES:]
 
     def look_again(self):
         """Titles were added, or their pictures changed."""
@@ -246,9 +262,9 @@ class Pictures(object):
             kodi.log('Saved %d pictures ahead in %.0f s' % (saved, time.time() - started))
 
     def save_opened(self):
-        """The rest of the pictures of the show whose page was opened last."""
+        """The rest of the pictures of the shows whose pages were opened, the last first."""
         while self.opened and self.wants_opened():
-            show, season = self.opened.pop()
+            show, season = self.take_opened()
             try:
                 if not self.save_show(show, season):
                     return
@@ -261,18 +277,16 @@ class Pictures(object):
                 and not xbmc.getCondVisibility('Player.HasVideo'))
 
     def save_show(self, show, season):
-        """Whether there's time for another: False once Kodi stops or a video starts."""
+        """Whether to go on with another: False once Kodi stops."""
         addresses = opened_episodes(self.episodes(show), season)
         free = room()
         if not addresses or free is not None and free < ROOM:
             return True
-        saved, row = 0, []
+        saved, row, others = 0, [], list(self.opened)
         for address in self.lacking(addresses, os.path.commonprefix(addresses)):
-            if self.opened:  # another page since: its pictures first
+            if self.opened != others or not self.wants_opened():
+                self.put_back((show, season))  # after another page's, opened since, or after the video
                 break
-            if not self.wants_opened():
-                self.opened.append((show, season))  # after the video, unless another page comes first
-                return False
             if save(address):
                 saved += 1
                 self.count(row)

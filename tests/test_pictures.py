@@ -315,7 +315,33 @@ def test_the_page_opened_last_goes_first(world):
     world.saver.show_opened(7, 1)
     world.clock.steps = [(world.clock.now + 0.25, lambda: world.saver.show_opened(8, 1))]
     world.saver.save_opened()
-    assert [a.split('/')[-2] for a in world.asked][-2:] == ['episode-8-1-1', 'episode-8-1-2'] and len(world.asked) < 8
+    asked = [a.split('/')[-2] for a in world.asked]
+    assert asked.index('episode-8-1-2') == asked.index('episode-8-1-1') + 1 < 8
+    assert len(asked) == len(set(asked)) == 22  # and the first show's are finished after
+
+
+@pytest.mark.parametrize('order', [(1, 3), (3, 1)])
+@pytest.mark.parametrize('apart', [0, 0.15, 3])
+def test_the_season_shown_is_finished_whichever_comes_last(world, order, apart):
+    """An episode's page lists the show's first season for a moment, then its
+    own; the two asked at once can arrive in either order."""
+    world.episodes = episodes(7, {1: 10, 2: 10, 3: 10})
+    world.saver.show_opened(7, order[0])
+    world.clock.steps = [(world.clock.now + 1 + apart, lambda: world.saver.show_opened(7, order[1]))]
+    world.clock.stop_at = 1100
+    world.saver.watch()
+    asked = shown(world.asked)
+    assert {(s, n) for s in (1, 3) for n in range(1, 11)} <= set(asked) and len(asked) == len(set(asked))
+
+
+def test_only_the_last_few_opened_are_remembered(world):
+    world.episodes, world.video = [row for show in range(1, 6) for row in episodes(show, {1: 1})], True
+    for show in (1, 2, 3, 4, 5, 4):
+        world.saver.show_opened(show, 1)
+        world.saver.save_opened()
+    world.video = False
+    world.saver.save_opened()
+    assert world.asked == [still(4, 1, 1), still(5, 1, 1), still(3, 1, 1)] and not world.saver.opened
 
 
 def test_an_opened_shows_wait_for_a_video(world):
