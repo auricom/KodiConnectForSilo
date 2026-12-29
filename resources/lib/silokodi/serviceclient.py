@@ -74,6 +74,11 @@ def ask_service(path, timeout=75, **query):
     query['token'] = kodi.get_property('relay_token')
     try:
         status, body = fetch(relay_port(), '/%s?%s' % (path, urlencode(query)), timeout)
+        token = kodi.get_property('relay_token') if status == 403 else query['token']
+        if token != query['token']:
+            # The service started between reading its key and asking: with the new one.
+            query['token'] = token
+            status, body = fetch(relay_port(), '/%s?%s' % (path, urlencode(query)), timeout)
         if status == 200:
             return json.loads(body.decode('utf-8'))
         # It answered but failed (an error inside it) or refused (a stale key):

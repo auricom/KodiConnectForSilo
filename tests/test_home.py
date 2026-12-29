@@ -216,6 +216,24 @@ def test_the_plugin_sends_the_relays_token(monkeypatch):
     assert asked == [(serviceclient.relay_port(), '/command/sync?token=secret', 1)]
 
 
+def test_a_question_asked_as_the_service_starts_is_asked_again_with_its_key(monkeypatch):
+    keys, asked, errors = ['', 'secret'], [], []
+    monkeypatch.setattr(serviceclient.kodi, 'get_property', lambda key: keys.pop(0) if len(keys) > 1 else keys[0])
+    monkeypatch.setattr(serviceclient.kodi, 'log_error', errors.append)
+    monkeypatch.setattr(serviceclient.kodi, 'string', lambda number: number)
+
+    def fetch(port, path, timeout):
+        asked.append(path)
+        return (200, b'{"ok": 1}') if path.endswith('token=secret') else (403, b'')
+    monkeypatch.setattr(serviceclient, 'fetch', fetch)
+    assert serviceclient.ask_service('command/rows') == {'ok': 1}
+    assert asked == ['/command/rows?token=', '/command/rows?token=secret'] and errors == []
+    # The same key refused: said once, not asked again.
+    monkeypatch.setattr(serviceclient, 'fetch', lambda *args: asked.append(args) or (403, b''))
+    assert serviceclient.ask_service('command/rows') == {'error': 30287}
+    assert len(asked) == 3 and len(errors) == 1
+
+
 def test_a_slow_answer_isnt_called_a_stopped_service(monkeypatch):
     import socket
     monkeypatch.setattr(serviceclient.kodi, 'get_property', lambda key: '')

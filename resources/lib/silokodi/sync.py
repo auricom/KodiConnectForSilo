@@ -685,7 +685,7 @@ class Syncer(object):
         skin, and their movies. A box set's movies are fetched again only
         when its card changes."""
         library_id = str(library['id'])
-        art_version = 3  # what a set's art holds (3: "8 movies", not films); a change rewrites every set's
+        art_version = 4  # what a set's art holds (4: "8 movies", not films); a change rewrites every set's
         stored = self.db.meta('box_sets') or {}
         known = stored.get(library_id) or {}
         current = self._box_sets_of(library_id, known) if library.get('box_sets_enabled') else {}
@@ -701,6 +701,8 @@ class Syncer(object):
                     known.get(box_id, {}).get('fingerprint') != entry['fingerprint']
                 if fresh:
                     entry['kodi_id'] = kodi.write_set(entry.get('kodi_id'), entry['title'], entry['overview'])
+                    # The count is kept as text from when Silo last described the set: "2 films" until version 4.
+                    entry['count'] = entry['count'].replace('film', 'movie')
                     key = 'box_set:' + box_id
                     art = {kind: mapping.art_url(self.port, key, kind) for kind in self.db.art_kinds(key)}
                     # Text for a skin's lists, whose film items carry their set's art (set.*).

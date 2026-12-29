@@ -1507,6 +1507,12 @@ def test_box_sets_become_kodi_movie_sets(silo, syncer, query):
     art = dict(query("SELECT type, url FROM art WHERE media_type = 'set' AND media_id = ?", (set_id,)))
     assert art == {'poster': mapping.art_url(PORT, 'box_set:86', 'poster'), 'silocount': '2 movies',
                    'siloyears': '1981 – 1995', 'silooverview': 'Two films.'}
+    # Written by a version that said "2 films": put right without asking Silo again.
+    stored = syncer.db.meta('box_sets')
+    stored['1']['86'].update(count='2 films', art_version=3)
+    syncer.db.set_meta('box_sets', stored)
+    syncer.sync()
+    assert query("SELECT url FROM art WHERE type = 'silocount'") == [('2 movies',)]
     # Asked about recently: no box set is fetched again, and a rewritten film stays in its set.
     silo.calls = []
     silo.movies['movie-1']['title'] = 'Heat (1995)'
