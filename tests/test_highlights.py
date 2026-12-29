@@ -135,7 +135,8 @@ def test_play_the_kept_file(monkeypatch):
     import xbmcgui
     monkeypatch.setattr(xbmcgui, 'ListItem', ListItem, raising=False)
     played, closed, told = [], [], []
-    monkeypatch.setattr(highlights, 'listing', lambda server=None: KEPT)
+    monkeypatch.setattr(highlights, 'listing', lambda server=None, strict=False: KEPT)
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {})
     monkeypatch.setattr(xbmc, 'executebuiltin', closed.append, raising=False)
 
     class Player(object):
@@ -179,10 +180,10 @@ def test_the_servers_matches(monkeypatch):
 
 
 def test_an_item_is_highlights_or_a_match(monkeypatch):
-    monkeypatch.setattr(highlights, 'listing', lambda server=None: KEPT)
-    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': [], 'matches': [MATCH]})
+    monkeypatch.setattr(highlights, 'listing', lambda server=None, strict=False: KEPT)
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {'channels': [], 'matches': [MATCH]})
     assert highlights.item(KEPT[1]['id']) is KEPT[1]
     assert highlights.item(MATCH['id']) is MATCH
     assert highlights.item('gone') is None and highlights.item('') is None
-    monkeypatch.setattr(highlights, 'matches', lambda server=None: {})
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {})
     assert highlights.item(MATCH['id']) is None

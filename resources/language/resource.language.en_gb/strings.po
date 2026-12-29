@@ -937,3 +937,11 @@ msgstr ""
 msgctxt "#30353"
 msgid "The server is taking too long to answer. Try again in a moment."
 msgstr ""
+
+msgctxt "#30354"
+msgid "Not updated since %s"
+msgstr ""
+
+msgctxt "#30355"
+msgid "The playlist server isn't answering. Try again in a moment."
+msgstr ""

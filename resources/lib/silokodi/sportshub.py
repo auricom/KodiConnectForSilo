@@ -164,6 +164,11 @@ class Store(object):
         self.changed = True
         return teams[name.lower()]['team']
 
+    @property
+    def failing(self):
+        """Whether ESPN's last call failed (it isn't asked again for PAUSE)."""
+        return self.now < self.data.get('paused_until', 0)
+
     def forget(self, prefix, used):
         """Drop the answers kept as prefix... that aren't in used: a day's or a
         month's matches are kept under its date, and would pile up."""
@@ -1526,6 +1531,27 @@ def remind_team(now=None):
     return made
 
 
+def nothing_texts(teams, known, failing, online):
+    """What each of the team's lists says while it's empty, by why: no team
+    chosen (none.pick: its OK then chooses one), the scores not answering or
+    still being asked for, a team nobody knows, or simply none."""
+    if not teams:
+        why = 'No team chosen yet: press OK to choose yours'
+    elif failing:
+        why = 'The scores aren\'t answering. Trying again soon'
+    elif not online:
+        why = 'Loading…'
+    elif not known:
+        why = 'Can\'t find %s: check My teams' % ' or '.join(teams)
+    else:
+        why = ''
+    return {'none.pick': '' if teams else '1',
+            'none.team': 'Choose your team to see its next match, fixtures, results and table here.' if not teams
+            else why or 'No match coming up yet',
+            'none.fx': why or 'No fixtures yet', 'none.result': why or 'No results yet this season',
+            'none.table': why or 'No table for your team\'s league'}
+
+
 def gather(online=True):
     """The panel's values (values()), from Kodi's guide, the playlist's
     groups and ESPN (kept answers only, offline)."""
@@ -1591,8 +1617,10 @@ def gather(online=True):
         kodi.log_warning('Sports Hub: next match: %s' % error)
         match = None
     store.keep()
-    return values(header, live[:LIVE], done, league_name, rows, clips, coming, next_match(first, now, match),
-                  photo, team_badge(main), days)
+    found = values(header, live[:LIVE], done, league_name, rows, clips, coming, next_match(first, now, match),
+                   photo, team_badge(main), days)
+    found.update(nothing_texts(teams, known, store.failing, online))
+    return found
 
 
 # One gather at a time: a slow one (the guide's read, a call failing after its timeout)

@@ -79,7 +79,7 @@ def test_play_them_one_after_another(monkeypatch):
         def play(self, item):
             played.append(item)
     monkeypatch.setattr(xbmc, 'Player', Player, raising=False)
-    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None: SETS)
+    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None, strict=False: SETS)
     monkeypatch.setattr(highlights.kodi, 'notify', told.append)
     monkeypatch.setattr(highlights.kodi, 'string', lambda string_id: {30316: 'Goal %d of %d'}.get(string_id, str(string_id)))
     monkeypatch.setattr(highlights.kodi, 'set_property', props.__setitem__)
@@ -111,7 +111,7 @@ def test_one_goal_by_itself(monkeypatch, queue):
     timed = json.loads(json.dumps(SETS))
     for goal, at in zip(timed[1]['goals'], (1000, 1200, 1400)):
         goal['at'] = at
-    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None: timed)
+    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None, strict=False: timed)
     monkeypatch.setattr(highlights.kodi, 'notify', told.append)
     monkeypatch.setattr(highlights.kodi, 'string', lambda string_id: {30316: 'Goal %d of %d'}.get(string_id, str(string_id)))
     monkeypatch.setattr(highlights.kodi, 'clear_property', lambda key: props.pop(key, None))
@@ -286,7 +286,7 @@ def test_the_panels_goals_start_with_them(monkeypatch):
     props, played = {}, []
     monkeypatch.setattr(options.kodi, 'set_property', props.__setitem__)
     monkeypatch.setattr(options.kodi, 'string', lambda string_id: 'string %d' % string_id)
-    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None: SETS)
+    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None, strict=False: SETS)
     target = {'channelid': 361, 'when': 'now', 'moments': {'event': '401879203', 'goals': [
         {'at': 1, 'minute': "4'", 'text': 'Ouattara', 'score': '1-0'},
         {'at': 2, 'minute': "34'", 'text': 'Barnes', 'score': '1-1'},
@@ -311,7 +311,7 @@ def test_a_match_has_more_goals_than_rows(monkeypatch):
     props = {}
     monkeypatch.setattr(options.kodi, 'set_property', props.__setitem__)
     monkeypatch.setattr(options.kodi, 'string', lambda string_id: '')
-    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None: SETS)
+    monkeypatch.setattr(highlights, 'goal_sets', lambda server=None, strict=False: SETS)
     goals = [{'at': n, 'minute': "%d'" % n, 'text': 'x', 'score': ''} for n in range(options.SLOTS - 1)]
     options.show_goals({'moments': {'event': '401879203', 'goals': goals}})
     keys = [props['opt.%d.key' % n] for n in range(1, options.SLOTS + 1)]

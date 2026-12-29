@@ -21,6 +21,7 @@ def bare_service(**attrs):
     service.queued, service.queued_lock = set(), threading.Lock()
     service.tick_error = ('', 0)
     service.display_checked = True
+    service.layout, service.next_layout, service.layout_failed, service.forgetting = {}, 0, False, False
     service.tv_watching, service.tv_rows_due = ('', False), 0
     service.live_prompts = service_module.liveprompts.Prompts()
     service.live_prompts_for = ''

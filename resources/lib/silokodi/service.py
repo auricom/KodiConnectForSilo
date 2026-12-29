@@ -45,6 +45,9 @@ ART_RETRY = 3600             # don't ask Silo for the same missing artwork more 
 ECHO_WINDOW = 90             # Kodi's own post-playback playcount update is not a user action
 LIBRARY_QUIET = 120          # sync a library once Silo has sent no change for it this long...
 LIBRARY_LIMIT = 900          # ...or this long after the first, during a long scan
+LAYOUT_RETRY = 60            # ask Silo again this soon for the layout of a Home with no rows yet
+# The pages whose rows are the add-on's own, not Silo's.
+OWN_PAGES = ('silo.tv.', 'silo.recents.')
 ITEM_QUIET = 10
 ITEM_LIMIT = 60
 DICEBEAR = 'https://api.dicebear.com/'
@@ -74,6 +77,17 @@ MEDIA_ROUTES = ('/api/v2/stream/', '/api/v2/playback/transcode/')
 
 def kind_of(task):
     return task[0] if isinstance(task, tuple) else task
+
+
+def when_said(at, now=None):
+    """A time as a note says it: '14:05', 'Mon 14:05' for another day's, or
+    'Kodi started' for one before this run (0)."""
+    if not at:
+        return 'Kodi started'
+    then, today = time.localtime(at), time.localtime(now)
+    clock = time.strftime(kodi.time_format(), then).lstrip('0') if '%p' in kodi.time_format() \
+        else time.strftime(kodi.time_format(), then)
+    return clock if then[:3] == today[:3] else '%s %s' % (time.strftime('%a', then), clock)
 
 
 def release_memory():
@@ -565,6 +579,9 @@ class Service(object):
         self.signed_out_notice = False
         self.display_checked = False  # asked (or no need to) what the TV shows: ask_about_display
         self.published_signed_in = None
+        self.next_layout = 0  # when to ask Silo for Home's layout again, while there is none (publish_layout_safely)
+        self.layout_failed = False  # Silo didn't give it when last asked
+        self.forgetting = False  # forget_home runs
         self.home_rows = []  # the profile's Silo home rows, as last published
         self.watching = {}  # Silo's Continue Watching rows' titles, by row id (note_watching)
         self.ranked = set()  # ids of Home rows drawn as a Top 10 (rows.ranked_rows)
@@ -604,6 +621,7 @@ class Service(object):
         self.personal_events = Debouncer(quiet=PERSONAL_QUIET, limit=PERSONAL_WAIT)
         self.personal_due = True
         self.tv_publishing = False
+        self.tv_rows_good = 0  # when the TV page's rows were last built (0: not since Kodi started)
         # Custom menus' rows (Skyline's custom pages), listed in the background (customrows.py).
         self.custom_rows = customrows.CustomRows(playing=lambda: xbmc.Player().isPlayingVideo())
         self.tv_follower = tvrows.Follower()  # the TV page's preview follows focus
@@ -805,6 +823,9 @@ class Service(object):
         self.start_listener()
         self.ask_about_display(ticks)
         now = time.time()
+        if self.next_layout and now >= self.next_layout:
+            self.next_layout = 0
+            self.enqueue('layout')
         if now >= self.next_sync:
             self.next_sync = now + 60 * max(5, kodi.setting_int('sync_interval') or 60)
             self.enqueue('sync')
@@ -907,6 +928,8 @@ class Service(object):
         sync, which waits a minute so it doesn't compete with Home loading on a
         small device (the first sync ever runs at once)."""
         self.publish_library_facts()  # a skin's header: what the library holds
+        if not self.store.signed_in:
+            self.forget_home()  # not the rows of whoever was signed in
         loaded = self.details.load(self.details_path())
         if loaded:
             self.next_recheck = time.time() + STARTUP_QUIET
@@ -1039,7 +1062,10 @@ class Service(object):
         elif kind == 'progress':
             self.poll_progress()
         elif kind == 'layout':
+            failed = self.layout_failed
             self.publish_layout_safely()
+            if failed and not self.layout_failed and not self.db.meta('first_sync_done'):
+                self.next_sync = 0  # the first sync failed with it: now, not at the next interval
             self.publish_home_cards()
         elif kind == 'homecards':
             self.publish_home_cards()
@@ -1604,12 +1630,57 @@ class Service(object):
         if state != self.published_signed_in:
             kodi.set_property('signed_in', state)
             self.published_signed_in = state
+        if state == 'false' and self.has_rows() and not self.forgetting:
+            self.forgetting = True
+            kodi.background('forget-home', self.forget_home)  # it waits for a publish in progress
+
+    def has_rows(self):
+        """Whether a skin has Silo's Home rows (the TV page's and Recents' aren't Silo's)."""
+        return bool((self.layout or {}).get('silo.home.count'))
+
+    def forget_home(self):
+        """Signed out: Silo's rows and the profile's name and picture go, here and
+        in what's saved for the next start, so a skin says to sign in rather than
+        showing rows that no longer play or change. The TV page's and Recents' stay."""
+        self.page_sources, self.home_rows = {}, []  # no publish of theirs from here
+        self.forget_rows()
+        home = xbmcgui.Window(10000)
+        with self.cards_lock:
+            # A start not signed in has shown nothing yet: what's saved is what goes.
+            cards = self.home_cards or self.db.meta('home_cards') or {}
+            stay = {key: value for key, value in cards.items() if key.startswith(OWN_PAGES)}
+            for key in set(cards) - set(stay):
+                home.clearProperty(key)
+            self.home_cards = stay
+            self.db.set_meta('home_cards', stay)
+        layout = self.layout or self.db.meta('layout') or {}
+        stay = {key: value for key, value in layout.items() if key.startswith(OWN_PAGES)}
+        with self.layout_lock:
+            for key in set(layout) - set(stay):
+                home.clearProperty(key)
+                (self.layout_shown or {}).pop(key, None)
+            self.layout = stay
+        self.db.set_meta('layout', stay)
+        for name in ('profile_name', 'profile_initial', 'avatar', 'server'):
+            home.clearProperty('silo.' + name)
+        kodi.set_property('home.problem', '')
+        self.next_layout, self.forgetting = 0, False
+        kodi.log('Not signed in: Silo\'s rows taken off Home')
 
     def publish_layout_safely(self):
         try:
             self.publish_layout()
+            self.layout_failed, self.next_layout = False, 0
+            kodi.set_property('home.problem', '')
+        except SignedOut:
+            raise  # the worker says so (signed_out)
         except (ApiError, requests.RequestException) as error:
             kodi.log_warning('Could not read Silo\'s home layout: %s' % described(error))
+            self.layout_failed = True
+            if not self.has_rows():
+                # A skin has nothing to show: it says why, and Silo is asked again soon.
+                kodi.set_property('home.problem', errors.plain(error))
+                self.next_layout = time.time() + LAYOUT_RETRY
         try:
             self.publish_avatar()
         except (ApiError, requests.RequestException, IOError) as error:
@@ -1903,11 +1974,14 @@ class Service(object):
                 if any(self.home_cards.get(key) != value for key, value in props.items() if key.startswith(shared)):
                     self.recents_due = True  # Recents' Channels are this page's, and iPlayer's Pick Up cards
             changed = self.publish_values('silo.tv.', props)
+            self.tv_rows_good = time.time()
+            kodi.set_property('tv.stale', '')
             kodi.log('TV page: %s (%d values changed) in %.1f s' % (
                 ', '.join('%s %d' % (key, len(cards.get(key) or [])) for key, _ in tvrows.ROWS), changed,
                 time.time() - started))
         except Exception as error:  # never let it stop the service
             kodi.log_warning('TV page rows: %s' % described(error))
+            kodi.set_property('tv.stale', kodi.string(30354) % when_said(self.tv_rows_good))
         finally:
             self.tv_publishing = False
 
@@ -2391,7 +2465,7 @@ class Service(object):
                 changed += 1
         # The TV page's rows are publish_tv_cards', Recents' publish_recents_cards': kept as they are.
         props.update({key: value for key, value in self.home_cards.items()
-                      if key.startswith(('silo.tv.', 'silo.recents.'))})
+                      if key.startswith(OWN_PAGES)})
         gone = set(self.home_cards) - set(props)
         for key in gone:
             home.clearProperty(key)

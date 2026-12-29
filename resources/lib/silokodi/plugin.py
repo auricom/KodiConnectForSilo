@@ -754,6 +754,15 @@ def raw_tail(argv, key):
     return unquote(query.split(key + '=', 1)[1])
 
 
+LISTS = ('watchlist', 'favorites', 'history', 'comingsoon')  # widget's sections with a page of their own
+
+
+def note_problem(answer):
+    """Why a page's list is empty, for a skin to say in its place
+    (silokodi.list.problem): Silo didn't answer, say. Empty when it did."""
+    kodi.set_property('list.problem', answer.get('error') or '')
+
+
 def widget(handle, section, library=None, collection=None, title=None, exclude_show='', person=None, kind=None, address=''):
     """A Silo row (a home row, Continue Watching by default, a library's own
     row, or one of its collections) for a skin widget, as the matching Kodi
@@ -776,6 +785,8 @@ def widget(handle, section, library=None, collection=None, title=None, exclude_s
     # so this row's share is what it adds from here.
     rpc_before = kodi.JSONRPC_SECONDS[0]
     answer = ask_service('command/widget', timeout=20, **query)
+    if collection or person or section in LISTS:
+        note_problem(answer)
     asked = time.time()
     if answer.get('title'):
         # Names the folder when the row is browsed rather than used as a widget.
@@ -818,6 +829,7 @@ def request_row(base, handle, row):
     """A Requests row: titles in the library as their Kodi items, the rest
     as cards a Silo-style skin can request from (silo.request.* properties)."""
     answer = ask_service('command/requests', timeout=30, row=row)
+    note_problem(answer)
     if answer.get('error'):
         kodi.notify(answer['error'])
     for card in answer.get('cards') or []:
@@ -937,7 +949,7 @@ def add_collection(base, handle, card):
     # Its first titles' posters, for a Silo-style skin's fanned card.
     for number, url in enumerate(card.get('fan') or [], 1):
         item.setProperty('silo.fan%d' % number, url)
-    item.getVideoInfoTag().setPlot('%d titles' % (card.get('count') or 0))
+    item.getVideoInfoTag().setPlot(mapping.count_of(card.get('count'), 'title'))
     query = {'mode': 'widget', 'section': 'collection', 'library': card['library'], 'collection': card['id'],
              'title': card['title']}
     xbmcplugin.addDirectoryItem(handle, '%s?%s' % (base, urlencode(query)), item, isFolder=True)
@@ -958,6 +970,7 @@ def collections(base, handle, library_ids, top=0):
     folder with its poster and count, opening its titles. top: only the
     biggest few, then a "See all" folder (a page's Collections row)."""
     answer = ask_service('command/collections', timeout=20, libraries=library_ids)
+    note_problem(answer)
     if answer.get('error'):
         kodi.notify(answer['error'])
     xbmcplugin.setPluginCategory(handle, 'Collections')
@@ -1413,6 +1426,8 @@ def shuffle_play(scope, item_id):
             library, collection = folder.get('library') or '', folder.get('collection') or ''
         answer = ask_service('command/widget', timeout=20, section='collection', library=library,
                              collection=collection)
+        if answer.get('error'):  # not an empty collection: Silo didn't answer
+            return kodi.notify(answer['error'])
         chosen = shuffle.from_titles(answer.get('items') or [])
     else:
         chosen = shuffle.choose(scope, item_id)

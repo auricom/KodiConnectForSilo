@@ -136,6 +136,11 @@ def box_set_fingerprint(box_set):
                                     box_set.get('first_year'), box_set.get('last_year')]).encode('utf-8')).hexdigest()
 
 
+def count_of(count, thing):
+    """'1 title', '12 titles'."""
+    return '%d %s%s' % (count or 0, thing, '' if count == 1 else 's')
+
+
 def box_set_facts(info):
     """A box set's count and years as Silo shows them: ('8 films', '2001 – 2011')."""
     count = info.get('movie_count') or 0

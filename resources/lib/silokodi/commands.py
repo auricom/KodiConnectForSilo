@@ -67,6 +67,7 @@ def signed_in(service, query):
     service.store.reload()
     service.signed_out_notice = False
     service.stop_listener()
+    service.enqueue('layout')  # Home's rows first: signing out took them away
     service.next_sync = 0
 
 

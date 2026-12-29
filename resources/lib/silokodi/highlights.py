@@ -28,7 +28,7 @@ from . import kodi
 TIMEOUT = 5
 BEFORE = 3600  # s: aired this long before kick-off (by the guide) still counts
 AFTER = 4 * 86400  # s after kick-off a match's highlights may air (overnight repeats, a midweek replay)
-NOT_KEPT = 30312
+NOT_KEPT, NO_ANSWER = 30312, 30355
 GOALS_IN_A_ROW, GOAL_OF, NO_GOALS = 30315, 30316, 30317
 PLUGIN = 'plugin://plugin.video.kodiconnectforsilo/'
 REEL_BACK = 'reel.back'  # Home property: the channel Goals in a row goes back to, live, once over
@@ -36,8 +36,20 @@ REEL_WAIT = 3  # s after a goal ends or stops: the next is playing by then
 SAME_GOAL = 120  # s a kept goal's time may be off the match centre's: ESPN puts some right after the match
 
 
-def listing(server=None):
-    """The highlights the server keeps, or [] (Live TV's playlist isn't the server's, no answer)."""
+class NoAnswer(Exception):
+    """The playlist server didn't answer: what it keeps isn't known."""
+
+
+def unanswered(error):
+    """Whether a failed ask got no answer, rather than one without the list
+    (a server that hasn't that route answers 404)."""
+    reply = getattr(error, 'response', None)
+    return reply is None or reply.status_code >= 500
+
+
+def listing(server=None, strict=False):
+    """The highlights the server keeps, or [] (Live TV's playlist isn't the server's, no answer;
+    strict: NoAnswer for the last)."""
     from . import multiview
     server = multiview.server_address() if server is None else server
     if not server:
@@ -48,16 +60,18 @@ def listing(server=None):
         found = reply.json()
     except (requests.RequestException, ValueError) as error:
         kodi.log_warning('Highlights: no answer from the playlist server: %s' % error)
+        if strict and unanswered(error):
+            raise NoAnswer()
         return []
     return [k for k in found if isinstance(k, dict) and k.get('id') and k.get('url')] if isinstance(found, list) else []
 
 
-def matches(server=None):
+def matches(server=None, strict=False):
     """The whole matches the server can play from the catch-up of channels it only
     lists around their matches (its /matches.json): {'channels': [their names],
     'matches': [as listing()'s, kind match, with 'stop', 'desc', 'live', 'icon',
     'logo' and 'until' (when the catch-up drops it)], newest first}; {} without
-    them (no server, or one that has none)."""
+    them (no server, or one that has none). strict: NoAnswer when it didn't answer."""
     from . import multiview
     server = multiview.server_address() if server is None else server
     if not server:
@@ -70,6 +84,8 @@ def matches(server=None):
         found = reply.json()
     except (requests.RequestException, ValueError) as error:
         kodi.log_warning('Matches: no answer from the playlist server: %s' % error)
+        if strict and unanswered(error):
+            raise NoAnswer()
         return {}
     if not isinstance(found, dict):
         return {}
@@ -78,12 +94,13 @@ def matches(server=None):
                         and m.get('title') and isinstance(m.get('start'), int) and isinstance(m.get('stop'), int)]}
 
 
-def item(item_id, server=None):
-    """Kept highlights, or a whole match (matches()), by id; None when it's gone."""
+def item(item_id, server=None, strict=False):
+    """Kept highlights, or a whole match (matches()), by id; None when it's gone
+    (strict: NoAnswer when the server didn't say)."""
     if not item_id:
         return None
-    found = next((k for k in listing(server) if k.get('id') == item_id), None)
-    return found or next((m for m in matches(server).get('matches') or [] if m['id'] == item_id), None)
+    found = next((k for k in listing(server, strict) if k.get('id') == item_id), None)
+    return found or next((m for m in matches(server, strict).get('matches') or [] if m['id'] == item_id), None)
 
 
 def find(kept, home_words, away_words, kickoff):
@@ -107,7 +124,11 @@ def play(item_id, server=None, start=0):
     from . import multiview
     from .moments import SPORTS_WINDOWS
     server = multiview.server_address() if server is None else server
-    found = item(item_id, server)
+    try:
+        found = item(item_id, server, strict=True)
+    except NoAnswer:
+        kodi.notify(kodi.string(NO_ANSWER))
+        return False
     if not found:
         kodi.notify(kodi.string(NOT_KEPT))
         return False
@@ -132,8 +153,8 @@ def play(item_id, server=None, start=0):
 
 # ----- Goals in a row -----
 
-def goal_sets(server=None):
-    """The goals the server keeps (/goals.json), or [] (no server, no answer)."""
+def goal_sets(server=None, strict=False):
+    """The goals the server keeps (/goals.json), or [] (no server, no answer; strict: NoAnswer for the last)."""
     from . import multiview
     server = multiview.server_address() if server is None else server
     if not server:
@@ -144,6 +165,8 @@ def goal_sets(server=None):
         found = reply.json()
     except (requests.RequestException, ValueError) as error:
         kodi.log_warning('Goals: no answer from the playlist server: %s' % error)
+        if strict and unanswered(error):
+            raise NoAnswer()
         return []
     return [s for s in found if isinstance(s, dict) and s.get('event')] if isinstance(found, list) else []
 
@@ -167,7 +190,11 @@ def play_goals(event_id, back='', server=None):
     Player, reel_next). Whether they play."""
     from . import multiview
     server = multiview.server_address() if server is None else server
-    sets = goal_sets(server) if server else []
+    try:
+        sets = goal_sets(server, strict=True) if server else []
+    except NoAnswer:
+        kodi.notify(kodi.string(NO_ANSWER))
+        return False
     goals = kept_goals(event_id, sets)
     if not goals:
         kodi.notify(kodi.string(NO_GOALS))

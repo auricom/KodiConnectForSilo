@@ -67,6 +67,11 @@ RETRY = 5                # seconds before the picture is tried again after it st
 TRIES = 3                # tries a visit to the page gets
 RELEASE_WAIT = 30        # seconds the server may take to let its connections go
 STOP_WAIT = 5            # seconds Kodi's player may take to stop the picture
+START_LONG = 30          # seconds without a picture after which the note says it's still coming...
+START_MOST = 210         # ...and after which it's given up: the server itself waits 3 minutes for a connection
+STARTING = 'Starting Multiview…'
+STILL_STARTING = 'Still starting: the server may be waiting for a free connection'
+NO_PICTURE = 'No picture from the server. Press Back, then open Multiview again.'
 # Skyline's channel list (build_multiview.py): Kodi's own multiple choice can't stop at a number.
 PICKER = 'SiloMultiviewPick.xml'
 PICK_LIST, PICK_DONE = 50, 60
@@ -442,6 +447,8 @@ class Multiview(object):
             return
         ours, now = self.ours, time.time()
         if ours and ours['kind'] == 'picture':
+            if not ours['started']:
+                self.wait_for_picture(now - ours['at'])
             return
         if ours and ours['kind'] == 'channel':
             if ours.get('waiting') or (not ours.get('shown') and now - ours['at'] < STOP_GRACE):
@@ -450,10 +457,28 @@ class Multiview(object):
             self.tries = []
         elif xbmc.getCondVisibility('Player.HasMedia'):
             return  # something else was started over the page: leave it
-        elif self.tries and (len(self.tries) >= TRIES or now - self.tries[-1] < RETRY):
+        elif self.tries and len(self.tries) >= TRIES:
+            if kodi.get_property('mv.note') != NO_PICTURE:
+                kodi.set_property('mv.note', NO_PICTURE)
+            return  # it stopped by itself each time: no more this visit
+        elif self.tries and now - self.tries[-1] < RETRY:
             return  # it stopped by itself: again, a few times, not at once
         self.tries.append(now)
         self.play_picture()
+
+    def wait_for_picture(self, waited):
+        """The picture was asked for `waited` seconds ago and hasn't started: the note
+        says so after START_LONG; after START_MOST it's stopped and said to have failed
+        (the server gone at the wrong moment left "Starting" up for good)."""
+        if waited >= START_MOST:
+            kodi.log_warning('Multiview: no picture after %d s; given up' % waited)
+            self.tries = [time.time()] * TRIES
+            if xbmc.getInfoLabel('Player.Filenameandpath') in ('', self.picture_address()):
+                xbmc.Player().stop()  # still opening, it may have no name yet
+            self.done()
+            kodi.set_property('mv.note', NO_PICTURE)
+        elif waited >= START_LONG and kodi.get_property('mv.note') == STARTING:
+            kodi.set_property('mv.note', STILL_STARTING)
 
     def stray_picture(self):
         """The page has gone (Back) but the picture plays: stopped, and the
@@ -490,7 +515,7 @@ class Multiview(object):
         item.setProperty('inputstream.ffmpegdirect.stream_mode', 'timeshift')
         item.getVideoInfoTag().setTitle('Multiview')
         kodi.clear_property('mv.live')
-        kodi.set_property('mv.note', 'Starting Multiview…')
+        kodi.set_property('mv.note', STARTING)
         self.ours = {'kind': 'picture', 'file': address, 'at': time.time(), 'started': False}
         kodi.log('Multiview: the picture (%s)' % ', '.join(t['name'] for t in self.tiles))
         xbmc.Player().play(address, item, windowed=True)
@@ -590,6 +615,8 @@ class Multiview(object):
             # The server starts its picture again; Kodi plays straight on.
             kodi.set_property('mv.note', 'Changing…')
             threading.Timer(wait, self.clear_note, args=('Changing…',)).start()
+        elif not self.ours:
+            self.tries = []  # given up on the last choice's picture: this one's is tried afresh
         return True
 
     @staticmethod
@@ -759,7 +786,7 @@ class Multiview(object):
         if ours['kind'] == 'picture' and playing_file == ours['file']:
             ours['started'] = True
             kodi.set_property('mv.live', '1')
-            if kodi.get_property('mv.note') == 'Starting Multiview…':
+            if kodi.get_property('mv.note') in (STARTING, STILL_STARTING):
                 kodi.clear_property('mv.note')
         elif ours['kind'] == 'channel' and not ours.get('waiting'):
             ours['started'] = True

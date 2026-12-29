@@ -172,7 +172,7 @@ def test_kept_highlights_and_not_goals_in_a_row(monkeypatch, tmp_path):
     item = {'type': 'unknown', 'file': 'http://playlist.example:8097/highlights/%s.ts' % KEPT['id'], 'title': 'x'}
     fake = Kodi(monkeypatch, item, times={'time': {'minutes': 4, 'seconds': 10}, 'totaltime': {'minutes': 30}})
     listed = []
-    monkeypatch.setattr(highlights, 'listing', lambda server=None: listed.append(1) or [KEPT])
+    monkeypatch.setattr(highlights, 'listing', lambda server=None, strict=False: listed.append(1) or [KEPT])
     tracker = recents.Tracker(where, clock)
     tracker.sample()
     clock.at += 60
@@ -196,8 +196,8 @@ def test_a_whole_match_from_the_servers_catch_up(monkeypatch, tmp_path):
              'kind': 'match', 'start': NOW - 7200, 'until': NOW + 86400, 'icon': 'leeds.jpg', 'desc': 'Leeds host Fulham.'}
     item = {'type': 'unknown', 'file': 'http://playlist.example:8097/catchup/%s.ts' % match['id'], 'title': 'x'}
     Kodi(monkeypatch, item, times={'time': {'minutes': 50}, 'totaltime': {'hours': 2}})
-    monkeypatch.setattr(highlights, 'listing', lambda server=None: [])
-    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': ['Match Network'], 'matches': [match]})
+    monkeypatch.setattr(highlights, 'listing', lambda server=None, strict=False: [])
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {'channels': ['Match Network'], 'matches': [match]})
     tracker = recents.Tracker(where, clock)
     tracker.sample()
     clock.at += 60

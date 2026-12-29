@@ -16,6 +16,7 @@ def bare_service(**attrs):
     service.tasks = queue.PriorityQueue()
     service.task_number = iter(range(10 ** 6))
     service.queued, service.queued_lock = set(), threading.Lock()
+    service.layout, service.next_layout, service.layout_failed, service.forgetting = {}, 0, False, False
     service.__dict__.update(attrs)
     return service
 

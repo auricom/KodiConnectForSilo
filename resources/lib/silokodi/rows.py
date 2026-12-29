@@ -335,7 +335,7 @@ def also_in_entries(cards):
         entries.append((card['title'], PLUGIN_PATH + '?' + query,
                         {'home.type': 'collection', 'home.card.title': card['title'],
                          'home.art.poster': card.get('poster') or '',
-                         'home.card.sub': '%d titles' % (card.get('count') or 0),
+                         'home.card.sub': mapping.count_of(card.get('count'), 'title'),
                          'silo.open': PLUGIN_PATH + '?' + query}))
     return entries
 

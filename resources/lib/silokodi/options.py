@@ -31,7 +31,7 @@ ICONS = {'from_start': 'silo/start_over.png', 'live': 'silo/go_live.png', 'iplay
          'watched': 'silo/watched.png', 'unwatched': 'silo/watched_on.png', 'remove_iplayer': 'silo/close.png',
          'episodes': 'silo/episodes.png', 'dismiss': 'silo/close.png', 'watchlist_add': 'silo/menu_watchlist_add.png',
          'watchlist_remove': 'silo/menu_watchlist.png', 'rate': 'silo/menu_rate.png',
-         'silo_watched': 'silo/watched.png', 'silo_unwatched': 'silo/watched_on.png', 'not_interested': 'silo/close.png',
+         'silo_watched': 'silo/watched.png', 'silo_unwatched': 'silo/watched_on.png', 'not_interested': 'silo/osd_dislike.png',
          'interested': 'silo/check.png', 'play_resume': 'silo/play_circle.png',
          'play_start': 'silo/start_over.png', 'more': 'silo/icon_info.png',
          'request': 'silo/menu_watchlist_add.png', 'request_details': 'silo/icon_info.png',
@@ -129,7 +129,9 @@ def open_iplayer_card(card):
 
 
 def silo_actions(dismissable, on_watchlist, watched, not_interested):
-    """A Silo title's card actions (Silo's card menu), in its order."""
+    """A Silo title's card actions (Silo's card menu), in its order. A Continue
+    Watching card's (dismissable) Remove isn't the panel's first: open_silo
+    puts its Play before it."""
     return ((['dismiss'] if dismissable else []) + ['watchlist_remove' if on_watchlist else 'watchlist_add', 'rate',
             'silo_unwatched' if watched else 'silo_watched', 'interested' if not_interested else 'not_interested'])
 
@@ -206,7 +208,15 @@ def open_silo(kind, dbid, watched, dismissable, playable=False, more=False):
         return False
     found = silo_actions(dismissable, bool(title.get('watchlist')), watched, bool(title.get('not_interested')))
     labels = {}
-    if playable and kind in ('movie', 'episode'):
+    if dismissable and not playable and kind in ('movie', 'episode'):
+        # Continue Watching: OK twice plays the title, not removes it.
+        resume = resume_point(kind, dbid)
+        found = (['play_resume'] if resume else []) + ['play_start'] + found + (['more'] if more else [])
+        if resume:
+            labels['play_resume'] = kodi.string(30278) % clock(resume)
+        else:
+            labels['play_start'] = kodi.string(30194)  # the next episode: nothing to start over
+    elif playable and kind in ('movie', 'episode'):
         resume = resume_point(kind, dbid)
         found = ((['play_resume'] if resume else []) + ['play_start']
                  + [k for k in found if k != 'not_interested' and k != 'interested'] + ['more'])

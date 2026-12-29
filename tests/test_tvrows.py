@@ -679,11 +679,11 @@ def test_gather_takes_only_the_matches_from_the_servers_channels(monkeypatch):
     monkeypatch.setattr(store, 'leave_off_guide', lambda *a: {})
     monkeypatch.setattr(kodi, 'set_property', lambda *a: None)
     start = int(now.timestamp()) - 7200
-    monkeypatch.setattr(highlights, 'matches', lambda server=None: {'channels': ['Match Network'], 'matches': [
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {'channels': ['Match Network'], 'matches': [
         {'id': 'match-network-%d' % start, 'title': 'Leeds United v Fulham', 'channel': 'Match Network', 'start': start,
          'stop': start + 3600, 'live': True, 'url': '/x.ts'}]})
     cards = tvrows.gather(['Leeds United'])[tvrows.CATCHUP_ROW]
     assert sorted(c['card.title'] for c in cards) == ['Leeds United v Fulham', 'Snooker']
-    monkeypatch.setattr(highlights, 'matches', lambda server=None: {})  # no such server: as before
+    monkeypatch.setattr(highlights, 'matches', lambda server=None, strict=False: {})  # no such server: as before
     cards = tvrows.gather(['Leeds United'])[tvrows.CATCHUP_ROW]
     assert 'Detectives' in [c['card.title'] for c in cards]
