@@ -249,6 +249,17 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.86.0 (2026-12-29)
+- **Pages open without waiting for Silo:** what Skyline shows on a film's, show's or episode's page is asked for as you
+  rest on its card and kept for a while (`pageanswers.py`), so the page opens with what's known, and anything new is
+  filled in as it arrives. Before, each page waited for the server.
+- **No more slow pages now and then:** Kodi keeps one add-on's code loaded, so after another add-on had run, the next
+  page waited for this one's to load again. It's loaded ahead of time now (`preload.py`), and in about half the time.
+- **Episodes ready with the page:** the pictures of the season a show's page opens on, and of a season you open, are
+  saved ahead of time; missing and upcoming episodes are asked for apart, so they no longer hold up the row.
+- **Letters:** a letter chosen in a list sorted Z to A goes to its first title too, and a collection's titles carry
+  their sort title, so "A Film" is under F as in the rest of the library.
+
 ### v0.85.1 (2026-12-28)
 - **Recents follows Silo's Continue Watching:** a film or episode removed from it in another of Silo's apps, or on
   another Kodi, leaves Pick Up Where You Left Off too. Only this Kodi's own removals were left out, so it stayed there,
