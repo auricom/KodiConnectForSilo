@@ -251,7 +251,7 @@ def test_skyline_properties_for_an_episode_and_a_show():
     assert props['silo.code'] == 'S2 E2'
     assert props['silo.aired'] == 'Aired 25 Sep 2026'
     assert props['silo.show_path'] == 'videodb://tvshows/titles/41/'
-    assert props['silo.season_path'] == 'videodb://tvshows/titles/41/2/'
+    assert props['silo.season_path'] == 'videodb://tvshows/titles/41/2/?tvshowid=41'
     assert props['silo.mpaa'] == 'TV-MA' and props['silo.genre'] == 'Crime'
     assert props['silo.genres'] == 'Crime, Drama'
     assert props['silo.rating'] == 'IMDb 8.4'

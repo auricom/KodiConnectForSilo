@@ -845,7 +845,9 @@ def skyline_properties(kind, details, show=None):
             # The episode's show and season in Kodi's library, for an episode
             # page's season pills and episode rail.
             props['silo.show_path'] = 'videodb://tvshows/titles/%d/' % details['tvshowid']
-            props['silo.season_path'] = '%s%d/' % (props['silo.show_path'], details.get('season') or 0)
+            # As Kodi's own list of the show's seasons names it, so a page needn't read the season twice.
+            props['silo.season_path'] = '%s%d/?tvshowid=%d' % (props['silo.show_path'], details.get('season') or 0,
+                                                               details['tvshowid'])
     props['silo.mpaa'] = details.get('mpaa') or (show or {}).get('mpaa') or ''
     genres = details.get('genre') or (show or {}).get('genre') or []
     props['silo.genre'] = genres[0] if genres else ''
