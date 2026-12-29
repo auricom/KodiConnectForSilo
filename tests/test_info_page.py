@@ -65,3 +65,36 @@ def test_a_films_page_gets_an_empty_episode_row_not_a_failed_one(monkeypatch):
     monkeypatch.setattr(plugin.xbmcplugin, 'endOfDirectory', lambda handle, succeeded=True, **kw: ended.append(succeeded))
     plugin.season_row(1, '')
     assert ended == [True]
+
+
+def test_a_season_says_whether_it_has_missing_or_upcoming_episodes(monkeypatch):
+    # The skin lists a season as Kodi has it, and as season_row does only then.
+    folder, props, ended, asked = 'videodb://tvshows/titles/41/3/?tvshowid=41', {}, [], []
+    gap = {'episode_number': 9, 'air_date': '2020-01-01', 'title': 'Nine'}
+    answers = [{'episodes': [gap], 'request': None}, {'episodes': [], 'request': None}, {'episodes': [gap]}, {'error': 'gone'}]
+    monkeypatch.setattr(plugin.xbmcplugin, 'endOfDirectory', lambda handle, succeeded=True, **kw: ended.append(succeeded))
+    monkeypatch.setattr(plugin.kodi, 'set_property', props.__setitem__)
+    monkeypatch.setattr(plugin.kodi, 'clear_property', lambda key: props.pop(key, None))
+    monkeypatch.setattr(plugin.kodi, 'jsonrpc', lambda method, **params: {'tvshowdetails': {'file': 'plugin://x/?content_id=s'}})
+    monkeypatch.setattr(plugin.mapping, 'content_id_from_path', lambda path: 'series-1')
+    monkeypatch.setattr(plugin, 'ask_service', lambda path, **query: asked.append((path, query['id'], query['season'], query['show'])) or answers.pop(0))
+    seen = []
+    for _ in range(4):
+        plugin.season_has_gaps(1, folder)
+        seen.append(props.get('gaps_in'))
+    assert seen == [folder, None, folder, None]
+    assert set(asked) == {('command/episode_gaps', 'series-1', 3, 41)}
+    props['gaps_in'] = folder
+    plugin.season_has_gaps(1, '')  # a film's page: no season
+    assert not props and len(asked) == 4 and ended == [True] * 5
+
+
+def test_a_show_opens_on_the_season_of_its_first_unwatched_episode(monkeypatch):
+    asked, found = [], [{'episodeid': 9, 'season': 3}]
+    monkeypatch.setattr(plugin.kodi, 'jsonrpc', lambda method, **params: asked.append((method, params)) or {'episodes': list(found)})
+    assert plugin.next_season_path(41) == 'videodb://tvshows/titles/41/3/?tvshowid=41'
+    method, params = asked[0]
+    assert method == 'VideoLibrary.GetEpisodes' and params['tvshowid'] == 41 and params['limits']['end'] == 1
+    assert {'field': 'season', 'operator': 'greaterthan', 'value': '0'} in params['filter']['and']  # Specials aside
+    del found[:]
+    assert plugin.next_season_path(41) == ''  # every episode watched: its first season

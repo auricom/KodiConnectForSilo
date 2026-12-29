@@ -833,6 +833,12 @@ def ambient_tint(thumbhash):
     return 'FF%02X%02X%02X' % tuple(int(round(min(1.0, c * scale) * 255)) for c in (red, green, blue))
 
 
+def season_path(show_id, season):
+    """A season's folder in Kodi's library, as Kodi's own list of the show's
+    seasons names it, so a page needn't read the season twice."""
+    return 'videodb://tvshows/titles/%d/%d/?tvshowid=%d' % (show_id, season or 0, show_id)
+
+
 def skyline_properties(kind, details, show=None):
     """ListItem properties (silo.*) for the Skyline hero, from Kodi's JSON-RPC
     details of a movie, show or episode; `show` is the episode's show."""
@@ -845,9 +851,7 @@ def skyline_properties(kind, details, show=None):
             # The episode's show and season in Kodi's library, for an episode
             # page's season pills and episode rail.
             props['silo.show_path'] = 'videodb://tvshows/titles/%d/' % details['tvshowid']
-            # As Kodi's own list of the show's seasons names it, so a page needn't read the season twice.
-            props['silo.season_path'] = '%s%d/?tvshowid=%d' % (props['silo.show_path'], details.get('season') or 0,
-                                                               details['tvshowid'])
+            props['silo.season_path'] = season_path(details['tvshowid'], details.get('season'))
     props['silo.mpaa'] = details.get('mpaa') or (show or {}).get('mpaa') or ''
     genres = details.get('genre') or (show or {}).get('genre') or []
     props['silo.genre'] = genres[0] if genres else ''

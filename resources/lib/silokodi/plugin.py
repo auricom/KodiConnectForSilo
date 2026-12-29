@@ -269,6 +269,9 @@ def run(argv):
         # A Silo-style skin's episode row: a season's library episodes with Silo's
         # missing and upcoming ones among them (folder= last, as Kodi writes it).
         return season_row(handle, raw_tail(argv, 'folder'))
+    if mode == 'season_gaps':
+        # Whether that season has any: the skin lists it as Kodi has it until then.
+        return season_has_gaps(handle, raw_tail(argv, 'folder'))
     if mode == 'noop':
         return
     if mode == 'gap_request':
@@ -991,6 +994,36 @@ ROW_EPISODE_FIELDS = ['title', 'plot', 'runtime', 'art', 'resume', 'playcount', 
                       'showtitle', 'season', 'episode', 'tvshowid']
 
 
+def gaps_of(show_id, season, properties):
+    """(a show's library details, its Silo id, its season's gaps: episodegaps.season_gaps)."""
+    show = (kodi.jsonrpc('VideoLibrary.GetTVShowDetails', tvshowid=show_id, properties=properties)
+            or {}).get('tvshowdetails') or {}
+    series = mapping.content_id_from_path(show.get('file') or '')
+    gaps = {'episodes': [], 'request': None}
+    if series and season > 0:
+        gaps = ask_service('command/episode_gaps', timeout=5, id=series, season=season, show=show_id)
+        if gaps.get('error'):
+            kodi.log_warning('Missing and upcoming episodes: %s' % gaps['error'])
+            gaps = {'episodes': [], 'request': None}
+    return show, series, gaps
+
+
+def season_has_gaps(handle, folder):
+    """Home's silokodi.gaps_in: the season's folder when it has missing or
+    upcoming episodes, else ''. A Silo-style skin lists a season as Kodi has it
+    at once, and as season_row has it when this says so: an open info page keeps
+    the add-on's interpreter busy, so any list of ours waits for a new one
+    (0.2 s and more on a TV box). An empty list itself."""
+    from . import episodegaps
+    found = SEASON_FOLDER.search(folder or '')
+    gaps = gaps_of(int(found.group(1)), int(found.group(2)), ['file'])[2] if found else {}
+    if episodegaps.entries([], gaps.get('episodes') or []):
+        kodi.set_property('gaps_in', folder)
+    else:
+        kodi.clear_property('gaps_in')
+    xbmcplugin.endOfDirectory(handle, succeeded=True, cacheToDisc=False)
+
+
 def season_row(handle, folder):
     """A season's episode cards (folder: Kodi's videodb path of the season,
     as its seasons list gives it): its episodes in the library, as Kodi's own
@@ -1006,15 +1039,7 @@ def season_row(handle, folder):
     show_id, season = int(found.group(1)), int(found.group(2))
     episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, season=season,
                              properties=ROW_EPISODE_FIELDS, sort={'method': 'episode'}) or {}).get('episodes') or []
-    show = (kodi.jsonrpc('VideoLibrary.GetTVShowDetails', tvshowid=show_id, properties=['file', 'title', 'art'])
-            or {}).get('tvshowdetails') or {}
-    series = mapping.content_id_from_path(show.get('file') or '')
-    gaps = {'episodes': [], 'request': None}
-    if series and season > 0:
-        gaps = ask_service('command/episode_gaps', timeout=5, id=series, season=season, show=show_id)
-        if gaps.get('error'):
-            kodi.log_warning('Missing and upcoming episodes: %s' % gaps['error'])
-            gaps = {'episodes': [], 'request': None}
+    show, series, gaps = gaps_of(show_id, season, ['file', 'title', 'art'])
     by_number = {episode.get('episode'): episode for episode in episodes}
     items = []
     for what, value in episodegaps.entries(list(by_number), gaps.get('episodes') or []):
@@ -1202,6 +1227,16 @@ def info_back(base):
     return info(page.get('type'), page.get('dbid'), how='back', restore=restore)
 
 
+def next_season_path(show_id):
+    """The season of a show's first unwatched episode, Specials aside, as Kodi's
+    own list of its seasons names it; '' with none unwatched."""
+    found = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, properties=['season'], limits={'start': 0, 'end': 1},
+                          filter={'and': [{'field': 'playcount', 'operator': 'is', 'value': '0'},
+                                          {'field': 'season', 'operator': 'greaterthan', 'value': '0'}]},
+                          sort={'method': 'episode', 'order': 'ascending'}) or {}).get('episodes') or []
+    return mapping.season_path(show_id, found[0].get('season')) if found else ''
+
+
 def info(kind, dbid, how='fresh', restore=None):
     """Open a library title's info page, with the details a Silo-style skin
     shows. A skin's info page can't open another one itself (its More Like
@@ -1226,6 +1261,9 @@ def info(kind, dbid, how='fresh', restore=None):
             # Silo id; its folder in Kodi (KodiConnectForSilo's) has, and its
             # details (library.SHOW_FIELDS) already hold that.
             content_id = mapping.content_id_from_path(details.get('file') or '')
+        if kind == 'tvshow':
+            # The season its page opens on, known before it does (an episode's: mapping.silo_props).
+            listitem.setProperty('silo.season_path', next_season_path(int(dbid)))
         if content_id:
             extra = ask_service('command/tint', timeout=5, id=content_id, videos=1, also_in=1, tracks=1)
             videos = extra.get('videos') or []
