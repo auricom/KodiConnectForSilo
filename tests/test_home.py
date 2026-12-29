@@ -258,7 +258,8 @@ def test_the_home_menu_key_offers_remove_on_a_continue_watching_card(monkeypatch
     assert [props['opt.%d.key' % n] for n in (1, 2)] == ['play_start', 'dismiss']
     assert 'ActivateWindow(%d)' % options.WINDOW in ran
     options.run('2')
-    assert asked == [('command/card', {'timeout': 20, 'type': 'episode', 'dbid': '42'}),
+    assert asked == [('command/card', {'timeout': 20, 'type': 'episode', 'dbid': '42', 'quick': '1'}),
+                     ('command/card', {'timeout': 20, 'type': 'episode', 'dbid': '42'}),
                      ('command/dismiss', {'timeout': 20, 'type': 'episode', 'dbid': '42'})]
 
 

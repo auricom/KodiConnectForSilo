@@ -28,6 +28,7 @@ service republishes them while the centre is open (publish) and due(): while
 the match is on, and from NEAR before kick-off (the lineups, then kick-off)."""
 import re
 import time
+from collections import OrderedDict
 
 from . import dates, kodi
 
@@ -575,13 +576,14 @@ def summary_values(answer):
     return out
 
 
-def publish(event_id=None):
-    """Fetch and set the match's values (the one open, by default): ESPN's
-    summary, or None if ESPN didn't answer."""
+KEPT = OrderedDict()  # the service's: {event: {'answer': its header, 'values'}}, the last KEEP matches asked for
+KEEP = 12
+
+
+def ask(event_id):
+    """The match's page from ESPN, kept for its next opening (KEPT):
+    {'answer': ESPN's header of it, 'values'}, or None if ESPN didn't answer."""
     from .sportshub import fetch
-    event_id = event_id or kodi.get_property('mc.event')
-    if not event_id:
-        return False
     answer = fetch(SUMMARY, event=event_id)
     if not answer or not answer.get('header'):
         return None
@@ -590,10 +592,50 @@ def publish(event_id=None):
         found.update(news_values(fpl_news() if found['state'] == 'pre' else None, abbreviations(answer)))
     except Exception as error:  # Team news says there's none
         kodi.log_warning('Match centre: team news: %s' % error)
-    for key, value in found.items():
+    KEPT.pop(event_id, None)
+    KEPT[event_id] = {'answer': {'header': answer['header']}, 'values': found}  # the rest is 100s of KB
+    while len(KEPT) > KEEP:
+        KEPT.popitem(last=False)
+    return KEPT[event_id]
+
+
+def ready(event_id, now=None):
+    """The match's page as last asked for, while it still holds: the match is
+    over, or hasn't kicked off. Else None: one that's on is asked for first."""
+    kept = KEPT.get(event_id)
+    if not kept:
+        return None
+    state, kickoff = kept['values'].get('state'), kept['values'].get('kickoff') or ''
+    if state == 'post' or (state == 'pre' and kickoff.isdigit() and int(kickoff) > (now or time.time())):
+        return kept
+    return None
+
+
+def prepare(events):
+    """Ask for these matches' pages ahead (sportshub.catch_up: the Sports page's first cards), those not ready."""
+    for event_id in events:
+        if event_id and not ready(event_id):
+            ask(event_id)
+
+
+def show(values):
+    for key, value in values.items():
         if kodi.get_property('mc.' + key) != value:
             kodi.set_property('mc.' + key, value)
-    return answer
+
+
+def publish(event_id=None):
+    """Fetch and set the match's values (the one open, by default): ESPN's
+    summary (its header), or None if ESPN didn't answer."""
+    event_id = event_id or kodi.get_property('mc.event')
+    if not event_id:
+        return False
+    found = ask(event_id)
+    if not found:
+        return None
+    if kodi.get_property('mc.event') in ('', event_id):  # not if another was opened meanwhile
+        show(found['values'])
+    return found['answer']
 
 
 def offer_highlights(answer, kept=None):
@@ -683,15 +725,18 @@ def open_match(event_id, card=''):
     """The match centre for ESPN's event: its values, then the window.
     card: the Sports page's fixture card it's opened from ('fx.2',
     the hub's values), whose OK (watch, or set or remove the reminder) the
-    centre's button runs."""
+    centre's button runs. The service's, so what it keeps is there: a match
+    asked for before (ready) opens at once and catches up after."""
     import xbmc
     kodi.set_property('mc.event', event_id)
     for field in ('play', 'live', 'reminded', 'start'):
         kodi.set_property('mc.' + field, kodi.get_property('hub.%s.%s' % (card, field)) if card else '')
     for field in ('highlights', 'goals', 'goals_play'):
         kodi.set_property('mc.' + field, '')
-    started = time.time()
-    answer = publish(event_id)
+    started, kept = time.time(), ready(event_id)
+    if kept:
+        show(kept['values'])
+    answer = kept['answer'] if kept else publish(event_id)
     if not answer:
         kodi.notify('Couldn\'t reach ESPN for this match. Try again later.')
         return
@@ -699,8 +744,10 @@ def open_match(event_id, card=''):
         offer_highlights(answer)
     if kodi.get_property('mc.state') in ('in', 'post'):
         offer_goals()
-    kodi.log('Match centre: %s in %.1f s' % (event_id, time.time() - started))
+    kodi.log('Match centre: %s in %.1f s%s' % (event_id, time.time() - started, ' (ready)' if kept else ''))
     xbmc.executebuiltin('ActivateWindow(%d)' % WINDOW)
+    if kept:
+        kodi.background('match-centre', publish, event_id)
 
 
 def centre_url(event_id, card=''):

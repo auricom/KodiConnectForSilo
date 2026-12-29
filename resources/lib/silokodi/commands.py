@@ -258,15 +258,18 @@ def rate(service, query):
 
 
 def card(service, query):
-    # A card's menu (a library title): its title (an episode's show),
-    # and whether it's on the watchlist, rated and Not interested.
+    # A card's menu (a library title): its title (an episode's show), and
+    # whether it's on the watchlist, rated and Not interested: left out where
+    # Silo didn't say. quick: the title alone, which asks Silo nothing.
     row = service.db.by_kodi(query.get('type') or '', query.get('dbid') or '')
     if not row:
         return {'error': kodi.string(30285)}
     title = row.get('parent_id') if row.get('kind') == 'episode' else row['content_id']
+    if query.get('quick'):
+        return {'content_id': title}
     found = at_once({'watchlist': functools.partial(service.client.in_watchlist, title),
                      'rating': functools.partial(service.client.rating, title),
-                     'not_interested': functools.partial(service.client.not_interested, title)}, partial=False)
+                     'not_interested': functools.partial(service.client.not_interested, title)})
     return dict(found, content_id=title)
 
 
@@ -275,6 +278,18 @@ def not_interested(service, query):
     # Silo rebuilds its rows within seconds: Home's cards after that.
     service.home_cards_soon(delay=20)
     return {'not_interested': query.get('on') == '1'}
+
+
+def match_centre(service, query):
+    # A match's page (matchcentre.py): here, where ESPN's next match is ready and nothing has to load first.
+    from . import matchcentre
+    matchcentre.open_match(query.get('event') or '', query.get('card') or '')
+
+
+def sports_hub(service, query):
+    # The Sports page or the panel (sportshub.py): {'choose_team': True} while the page has no team to be about.
+    from . import sportshub
+    return sportshub.open_hub(query.get('full') == '1', query.get('chosen') == '1')
 
 
 def dismiss(service, query):
@@ -542,6 +557,7 @@ def info_restore(service, query):
 
 COMMANDS = {
     'info_restore': info_restore, 'camera': camera, 'multiview': multiview,
+    'match_centre': match_centre, 'sports_hub': sports_hub,
     'signed_in': signed_in, 'profile_switched': profile_switched, 'signout': signout, 'fresh_token': fresh_token,
     'sync': sync('sync'), 'fullsync': sync('fullsync'), 'reset': sync('reset'), 'top10': top10,
     'page': page, 'tracks': tracks, 'track_set': track_set, 'watchlist': watchlist, 'rate': rate, 'card': card, 'not_interested': not_interested,

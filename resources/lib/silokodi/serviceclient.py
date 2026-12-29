@@ -6,9 +6,31 @@ of urllib.request too: with it come TLS, email and more, half of the time
 the plugin took to load on a TV box."""
 import json
 import socket
+import time
 from urllib.parse import urlencode
 
 from . import kodi
+
+
+class working(object):
+    """While someone waits for what they pressed OK for: a skin shows a ring once
+    it has taken half a second (silokodi.working: when the wait began). Whoever
+    set it clears it, unless another wait began since. keep: left on as it ends,
+    for the service's player to clear once the picture comes (plugin.play). One
+    left by a process Kodi ended goes after WORKING_MOST (service.tick)."""
+
+    def __init__(self):
+        self.keep, self.mine = False, ''
+
+    def __enter__(self):
+        self.mine = '%.3f' % time.time()
+        kodi.set_property('working', self.mine)
+        return self
+
+    def __exit__(self, *_):
+        if not self.keep and kodi.get_property('working') == self.mine:
+            kodi.clear_property('working')
+        return False
 
 
 def relay_port():

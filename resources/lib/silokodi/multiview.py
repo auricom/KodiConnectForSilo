@@ -58,6 +58,7 @@ SPORTS = 1186            # its Sports page, a dialog (sportshub.PAGE)
 MOST = 4                 # tiles at most (the server's MOST)
 LAYOUTS = ('side', 'spotlight')
 LOOK_EVERY = 0.25        # seconds between looks at the page
+IDLE_LOOK = 2  # ...without a server: nothing to show, so nothing to be quick for
 PLAYLIST = 'live.m3u'    # the playlist server's playlist: IPTV Simple's remote playlist's file
 CHECK_EVERY = 1800       # seconds between asks whether the server has Multiview (mv.on)
 CHECK_AGAIN = 60         # seconds till the next ask when the server didn't answer (restarting, say)
@@ -418,7 +419,8 @@ class Multiview(object):
                 was_open = is_open
             except Exception as error:  # never let it end the thread
                 kodi.log_warning('Multiview: %s' % error)
-            if self.monitor.waitForAbort(LOOK_EVERY):
+            busy = was_open or self.ours or kodi.get_property('mv.on')
+            if self.monitor.waitForAbort(LOOK_EVERY if busy else IDLE_LOOK):
                 return
 
     # ----- the page -----

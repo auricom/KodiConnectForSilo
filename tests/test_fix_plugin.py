@@ -329,7 +329,7 @@ def test_an_info_pages_silo_lookups_are_asked_at_once(monkeypatch):
     assert answer['tracks']['audio'] and answer['tracks']['subtitles'] == ''
 
 
-def test_a_cards_menu_asks_silo_at_once_and_still_fails_as_one(monkeypatch):
+def test_a_cards_menu_asks_silo_at_once_and_goes_without_what_it_refused(monkeypatch):
     import threading
     from resources.lib.silokodi import commands
     from resources.lib.silokodi.api import ApiError
@@ -355,9 +355,15 @@ def test_a_cards_menu_asks_silo_at_once_and_still_fails_as_one(monkeypatch):
     assert commands.handle(service, 'card', {'type': 'movie', 'dbid': '3'}) == \
         {'content_id': 'movie-1', 'watchlist': False, 'rating': 8, 'not_interested': False}
     refuse.append(True)
-    monkeypatch.setattr(commands.errors.kodi, 'string', lambda string_id: 'Silo had a problem (error %s).')
     assert commands.handle(service, 'card', {'type': 'movie', 'dbid': '3'}) == \
-        {'error': 'Silo had a problem (error 503).'}
+        {'content_id': 'movie-1', 'watchlist': False, 'not_interested': False}
+
+
+def test_a_cards_menu_opens_on_its_title_alone_which_asks_silo_nothing():
+    from resources.lib.silokodi import commands
+    row = {'kind': 'episode', 'content_id': 'episode-1', 'parent_id': 'series-1'}
+    service = type('S', (), {'db': type('Db', (), {'by_kodi': lambda self, k, d: row})()})()  # no client
+    assert commands.handle(service, 'card', {'type': 'episode', 'dbid': '3', 'quick': '1'}) == {'content_id': 'series-1'}
 
 
 # ----- Skyline's keys run without loading the plugin -----

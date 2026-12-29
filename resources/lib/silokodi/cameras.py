@@ -46,6 +46,7 @@ MOST = 6                         # tiles in the grid (the server's GRID_MOST)
 PANEL_EVERY = 0.5                # seconds between the panel's stills
 PANEL_SECONDS = 30               # the panel closes itself after this
 LOOK_EVERY = 0.25                # seconds between looks at the page and the panel
+IDLE_LOOK = 2  # ...without a server: nothing to show, so nothing to be quick for
 LIST_EVERY = 300                 # seconds between fetches of the camera list
 EVENTS_WAIT = 50                 # seconds the server holds a wait for rings
 STOP_GRACE = 15                  # seconds a camera has to start before a stop counts as its own
@@ -285,7 +286,8 @@ class Cameras(object):
                 page_was_open = page_open
             except Exception as error:  # never let it end the thread
                 kodi.log_warning('Cameras: %s' % error)
-            if self.monitor.waitForAbort(LOOK_EVERY):
+            busy = page_was_open or self.ours or self.door_fetching or server_address()
+            if self.monitor.waitForAbort(LOOK_EVERY if busy else IDLE_LOOK):
                 return
 
     def door_still(self, door):

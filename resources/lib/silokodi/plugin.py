@@ -25,7 +25,7 @@ import xbmcplugin
 from . import channels, display, infotrail, kodi, mapping, pagefacts, pagerow, tracks
 from . import rows as home_cards
 from .library import CAST_LIMIT, details_of
-from .serviceclient import ask_service
+from .serviceclient import ask_service, working
 from .store import Store
 
 ADAPTIVE = 'inputstream.adaptive'
@@ -186,8 +186,12 @@ def run(argv):
         return None
     if mode == 'match_centre':
         # OK on a result or fixture in Skyline's Sports page (matchcentre.py).
-        from . import matchcentre
-        return matchcentre.open_match(params.get('event') or '', params.get('card') or '')
+        with working():
+            answer = ask_service('command/match_centre', timeout=20, event=params.get('event') or '',
+                                 card=params.get('card') or '')
+        if answer.get('error'):
+            kodi.notify(answer['error'])
+        return
     if mode == 'moment':
         # OK on a row of the match centre's timeline: the match's catch-up from that moment.
         from . import moments
@@ -207,8 +211,16 @@ def run(argv):
     if mode == 'sports_hub':
         # The Sports Hub button in Skyline's Live TV overlay, or (full=1) the
         # TV page's Sports button: full screen with the next match (sportshub.py).
-        from . import sportshub
-        return sportshub.open_hub(params.get('full') == '1')
+        full = params.get('full') or ''
+        with working():
+            answer = ask_service('command/sports_hub', timeout=20, full=full)
+        if answer.get('choose_team'):
+            from . import sportshub
+            sportshub.choose_team()  # no team yet: the page is about one
+            answer = ask_service('command/sports_hub', timeout=20, full=full, chosen='1')
+        if answer.get('error'):
+            kodi.notify(answer['error'])
+        return
     if mode == 'sports_menu':
         # Menu (key=menu) or a long OK on the Sports page (sportshub.py).
         from . import sportshub
@@ -309,7 +321,9 @@ def run(argv):
 
 
 def play(handle, params, resume):
-    answer = ask_service('play', id=params.get('id', ''), resume='1' if resume else '0')
+    with working() as sign:
+        answer = ask_service('play', id=params.get('id', ''), resume='1' if resume else '0')
+        sign.keep = not answer.get('error')  # until the picture comes (service.Player)
     if answer.get('error'):
         kodi.notify(answer['error'])
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem(offscreen=True))
@@ -723,7 +737,8 @@ def person_page(content_id, name):
     """Open a Silo-style skin's person page (window 1195) for a title's cast
     member: the person's facts as Home window properties (silo.person.*);
     the page lists their titles itself (mode=widget&person=...)."""
-    answer = ask_service('command/person', timeout=15, id=content_id or '', name=name or '')
+    with working():
+        answer = ask_service('command/person', timeout=15, id=content_id or '', name=name or '')
     if answer.get('error'):
         kodi.notify('No details for %s' % name if answer['error'] == 'not found' else answer['error'])
         return
@@ -878,7 +893,8 @@ def request_listitem(card):
 def request_info(base, media_type, tmdb_id, how='fresh', restore=None):
     """Open a requestable title's info page with Silo's full details: cast,
     genres, network or studio, and its recommendations as More Like This."""
-    summary = ask_service('command/request_detail', timeout=30, type=media_type, tmdb=tmdb_id)
+    with working():
+        summary = ask_service('command/request_detail', timeout=30, type=media_type, tmdb=tmdb_id)
     if summary.get('error') or not summary.get('card'):
         return kodi.notify(summary.get('error') or 'Not found on Silo')
     listitem = request_listitem(summary['card'])
@@ -912,7 +928,8 @@ def request_info(base, media_type, tmdb_id, how='fresh', restore=None):
 def make_request(media_type, tmdb_id):
     """Ask, then request a title from Silo: for a series with several seasons
     still to get, choose which. The skin's rows reload after."""
-    summary = ask_service('command/request_detail', timeout=30, type=media_type, tmdb=tmdb_id)
+    with working():
+        summary = ask_service('command/request_detail', timeout=30, type=media_type, tmdb=tmdb_id)
     if summary.get('error') or not summary.get('requestable'):
         return kodi.notify(summary.get('error') or summary.get('reason') or 'Not available to request')
     title, seasons = summary.get('title') or '', summary.get('seasons') or []
@@ -926,8 +943,9 @@ def make_request(media_type, tmdb_id):
         chosen = [seasons[index]['number'] for index in picked]
     elif not xbmcgui.Dialog().yesno('Silo', 'Request %s?' % title):
         return
-    answer = ask_service('command/request', timeout=30, type=media_type, tmdb=tmdb_id,
-                         seasons=','.join(str(number) for number in chosen))
+    with working():
+        answer = ask_service('command/request', timeout=30, type=media_type, tmdb=tmdb_id,
+                             seasons=','.join(str(number) for number in chosen))
     if answer.get('error'):
         return kodi.notify(answer['error'])
     kodi.notify('%s: %s' % (answer.get('title') or title, answer.get('state') or 'Requested'))
@@ -1145,7 +1163,8 @@ def gap_card(what, value, season, show, series, request):
 def request_season(series, season, title):
     """OK on a missing episode's card: request its season from Silo, as the
     season's request state offers it; or say why not."""
-    state = ask_service('command/season_request', timeout=30, id=series, season=season)
+    with working():
+        state = ask_service('command/season_request', timeout=30, id=series, season=season)
     if state.get('error'):
         return kodi.notify(state['error'])
     if state.get('state') == 'requested':
@@ -1156,7 +1175,8 @@ def request_season(series, season, title):
     if not xbmcgui.Dialog().yesno('Silo', 'Request season %s of %s?' % (season, title) if title
                                   else 'Request season %s?' % season):
         return
-    answer = ask_service('command/season_request', timeout=30, id=series, season=season, send='1')
+    with working():
+        answer = ask_service('command/season_request', timeout=30, id=series, season=season, send='1')
     if answer.get('error'):
         return kodi.notify(answer['error'])
     kodi.notify('Season %s: %s' % (season, answer.get('answer') or 'Requested'))
@@ -1424,8 +1444,9 @@ def shuffle_play(scope, item_id):
             opened = xbmc.getInfoLabel('Window(Home).Property(silo.browse.list.collection)')
             folder = dict(parse_qsl(opened.split('?', 1)[1])) if '?' in opened else {}
             library, collection = folder.get('library') or '', folder.get('collection') or ''
-        answer = ask_service('command/widget', timeout=20, section='collection', library=library,
-                             collection=collection)
+        with working():
+            answer = ask_service('command/widget', timeout=20, section='collection', library=library,
+                                 collection=collection)
         if answer.get('error'):  # not an empty collection: Silo didn't answer
             return kodi.notify(answer['error'])
         chosen = shuffle.from_titles(answer.get('items') or [])
@@ -1522,7 +1543,8 @@ def choose_track(kind, content_id, kind_of_page, dbid):
     if not content_id:
         kodi.notify('Silo has no file to play for this title.')
         return
-    answer = ask_service('command/tracks', timeout=10, kind=kind, id=content_id)
+    with working():
+        answer = ask_service('command/tracks', timeout=10, kind=kind, id=content_id)
     if answer.get('error'):
         kodi.notify(answer['error'])
         return

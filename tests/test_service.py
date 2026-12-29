@@ -75,7 +75,7 @@ def ticking_service(**attrs):
     store = type('Store', (), {'signed_in': True, 'changed_on_disk': lambda self: False})()
     service = bare_service(
         store=store, next_sync=0, next_progress=time.time() + 60, listener=None, native_recheck=False,
-        layout={}, home_cards_due=0, next_recheck=None, next_save=time.time() + 60, next_pages_save=0, pages=Pages(),
+        synced_at=0, live_at=0, live_missed=False, next_home=0, layout={}, home_cards_due=0, next_recheck=None, next_save=time.time() + 60, next_pages_save=0, pages=Pages(),
         personal_due=False,
         deferred=[], library_update_pending=False, library_events=Events(), item_events=Events(),
         personal_events=type('Personal', (), {'due': lambda self: False})(),

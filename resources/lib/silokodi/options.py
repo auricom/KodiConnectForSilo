@@ -195,42 +195,60 @@ def home_tint():
     return ''
 
 
+def silo_entries(title, kind, watched, dismissable, playable, more, resume):
+    """A Silo title's panel: its actions and the labels that aren't their usual
+    ones. title: what Silo says of it ({} until it has: the same lines, as if
+    on no list)."""
+    found = silo_actions(dismissable, bool(title.get('watchlist')), watched, bool(title.get('not_interested')))
+    labels = {}
+    if dismissable and not playable and kind in ('movie', 'episode'):
+        # Continue Watching: OK twice plays the title, not removes it.
+        found = (['play_resume'] if resume else []) + ['play_start'] + found + (['more'] if more else [])
+        if not resume:
+            labels['play_start'] = kodi.string(30194)  # the next episode: nothing to start over
+    elif playable and kind in ('movie', 'episode'):
+        found = ((['play_resume'] if resume else []) + ['play_start']
+                 + [k for k in found if k != 'not_interested' and k != 'interested'] + ['more'])
+    elif playable or more:
+        found = found + ['more']
+    if 'play_resume' in found:
+        labels['play_resume'] = kodi.string(30278) % clock(resume)
+    return found, labels
+
+
 def open_silo(kind, dbid, watched, dismissable, playable=False, more=False):
     """Open the panel for a Silo title's card (Home's rows, or Kodi's own lists'
     Silo menu): Silo's card menu as the side panel; playable (the info page's
     episodes and films) puts Resume / Start over first. More options (Kodi's
     own menu) comes last on the info page and with more (a card that is one of
-    Kodi's own list items, which has that menu). Whether it opened."""
+    Kodi's own list items, which has that menu). It opens with what Kodi knows,
+    at once however slow Silo is; whether it's on the watchlist, its rating and
+    Not interested follow (Silo's three answers). Whether it opened."""
+    import xbmc
     from .serviceclient import ask_service
-    title = ask_service('command/card', timeout=20, type=kind, dbid=dbid)
+    title = ask_service('command/card', timeout=20, type=kind, dbid=dbid, quick='1')
     if title.get('error'):
         kodi.notify(title['error'])
         return False
-    found = silo_actions(dismissable, bool(title.get('watchlist')), watched, bool(title.get('not_interested')))
-    labels = {}
-    if dismissable and not playable and kind in ('movie', 'episode'):
-        # Continue Watching: OK twice plays the title, not removes it.
-        resume = resume_point(kind, dbid)
-        found = (['play_resume'] if resume else []) + ['play_start'] + found + (['more'] if more else [])
-        if resume:
-            labels['play_resume'] = kodi.string(30278) % clock(resume)
-        else:
-            labels['play_start'] = kodi.string(30194)  # the next episode: nothing to start over
-    elif playable and kind in ('movie', 'episode'):
-        resume = resume_point(kind, dbid)
-        found = ((['play_resume'] if resume else []) + ['play_start']
-                 + [k for k in found if k != 'not_interested' and k != 'interested'] + ['more'])
-        if resume:
-            labels['play_resume'] = kodi.string(30278) % clock(resume)
-    elif (playable or more) and 'more' not in found:
-        found = found + ['more']
+    resume = resume_point(kind, dbid) if (dismissable or playable) and kind in ('movie', 'episode') else 0
     header = library_header(kind, dbid)
-    publish(dict(header, channel='', live='', note='', style='home', target=json.dumps({
-        'kind': 'silo', 'type': kind, 'dbid': dbid, 'content_id': title['content_id'],
-        'rating': title.get('rating') or 0, 'title': header['title']})), found, labels)
+
+    def target(said):
+        return json.dumps({'kind': 'silo', 'type': kind, 'dbid': dbid, 'content_id': title['content_id'],
+                           'rating': said.get('rating') or 0, 'title': header['title']})
+    found, labels = silo_entries({}, kind, watched, dismissable, playable, more, resume)
+    shown = target({})
+    publish(dict(header, channel='', live='', note='', style='home', target=shown), found, labels)
     kodi.log('Options: %s (Silo %s): %s' % (header['title'], kind, ', '.join(found)))
-    import xbmc
     xbmc.executebuiltin('ActivateWindow(%d)' % WINDOW)
+    said = ask_service('command/card', timeout=20, type=kind, dbid=dbid)
+    if said.get('error'):
+        kodi.log_warning('Options: %s: Silo\'s lists: %s' % (header['title'], said['error']))
+    elif kodi.get_property('opt.target') == shown:  # still this title's panel
+        kodi.set_property('opt.target', target(said))
+        now, labels = silo_entries(said, kind, watched, dismissable, playable, more, resume)
+        if now != found:
+            publish_slots(now, labels)
     return True
 
 

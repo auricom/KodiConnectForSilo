@@ -1653,31 +1653,67 @@ def publish_gathered(online):
         if kodi.get_property('hub.' + key) != value:
             kodi.set_property('hub.' + key, value)
             changed += 1
+    SET_AT[0] = time.time()
     kodi.log('Sports Hub: on TV %s, matches %s, fixtures %s, results %s, table %s, highlights %s '
              '(%d values changed%s) in %.1f s' % (
         counts + (changed, '' if online else ', kept only', time.time() - started)))
 
 
-def open_hub(full=False):
+OPEN_FRESH = 600  # seconds: values set this recently (the same day) are what the page opens on
+SET_AT = [0.0]  # when this process last set the values
+
+
+def current(now=None):
+    """Whether the values set last still say what's so: the page opens on them."""
+    now = now or time.time()
+    return bool(kodi.get_property('hub.day.first')) and 0 <= now - SET_AT[0] < OPEN_FRESH \
+        and time.localtime(now)[:3] == time.localtime(SET_AT[0])[:3]
+
+
+def open_hub(full=False, chosen=False):
     """The hub: what's kept at once, then ESPN's latest. full: the TV page's
     Sports button's, the Sports page (PAGE: the next match, the tabs and a
-    row of cards; the skin's)."""
+    row of cards; the skin's). The service's (commands.sports_hub), where
+    nothing has to load first: in the plugin's process the page took 2 s to
+    open on a TV box. {'choose_team': True}, and nothing opened, while the page
+    has no team to be about, unless the plugin has asked (chosen)."""
     import os
     import xbmc
     from . import tvrows
-    if full and not load_team(os.path.join(kodi.profile_dir(), TEAM_FILE)) \
+    if full and not chosen and not load_team(os.path.join(kodi.profile_dir(), TEAM_FILE)) \
             and not tvrows.team_names(kodi.setting('tv_teams')):
-        choose_team()  # no team yet: the page is about one
-    publish(online=False)
+        return {'choose_team': True}
+    if not current():
+        publish(online=False)
     had_days = kodi.get_property('hub.day.first')
     xbmc.executebuiltin('ActivateWindow(%d)' % (PAGE if full else WINDOW))
+    kodi.background('sports-hub', catch_up, full and not had_days)
+    return {}
+
+
+def catch_up(place_days=False):
+    """ESPN's latest once the page is open, then its first matches' own pages
+    ahead of an OK on them (matchcentre.prepare)."""
+    import xbmc
+    from . import matchcentre
     publish()
     first = kodi.get_property('hub.day.first')
-    if full and first and not had_days:
+    if place_days and first:
         # Nothing kept to open on (the page's first time): the window put its strip of days on
         # today's as it opened, before there were any. Kodi lists them within a frame or two.
         xbmc.sleep(300)
         xbmc.executebuiltin('Control.Move(%d,%s)' % (DAY_LIST, first))
+    matchcentre.prepare(first_matches())
+
+
+def first_matches():
+    """ESPN's ids of the matches likeliest to be opened: the next one, the first fixtures and the latest result."""
+    found = []
+    for card in ('next', 'fx.1', 'fx.2', 'result.1'):
+        event = re.search(r'[?&]event=(\d+)', kodi.get_property('hub.%s.centre' % card))
+        if event and event.group(1) not in found:
+            found.append(event.group(1))
+    return found
 
 
 def page_menu(menu_key):

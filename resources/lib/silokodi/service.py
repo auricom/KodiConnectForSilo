@@ -167,6 +167,14 @@ PLAYING_FIELDS = ('rating.imdb', 'rating.tmdb', 'rating.rtcritic', 'badge1', 'ba
 EPISODE_FIELDS = ('season_path', 'episode_index', 'next', 'next_label')
 AVATAR_TYPES = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif'}
 STARTUP_QUIET = 60
+# While Silo's live updates arrive, the whole library (34,000 titles take 20 s) is read again this often rather than
+# every sync_interval: changes come as they're made. Away longer than LIVE_GAP (its connection starts afresh every
+# five minutes, which takes a second), changes may have been missed: sync_interval counts again.
+LIVE_SYNC = 12 * 3600
+LIVE_GAP = 60
+WORKING_MOST = 40  # seconds a skin's sign that something is on its way may show (serviceclient.working)
+IPLAYER_WAIT = 0.3  # seconds the TV page's other rows wait for iPlayer's...
+IPLAYER_MOST = 60  # ...and iPlayer's are waited for after them
 PAGE_LOADING = 6  # seconds a page's rows show while they start loading (then empty ones hide)
 DETAILS_SAVE_INTERVAL = 30
 PAGES_SAVE_INTERVAL = 300  # also as the service stops
@@ -212,6 +220,27 @@ def reopen_after_trailer(trailer_from):
     kodi.clear_property('trailer_focus')
     xbmc.executebuiltin('RunPlugin(plugin://plugin.video.kodiconnectforsilo/?%s)' % urlencode(
         {'mode': 'info', 'type': kind, 'dbid': dbid, 'trail': 'keep', 'focus': focus}))
+
+
+def sync_every():
+    """The sync_interval setting, in seconds."""
+    return 60 * max(5, kodi.setting_int('sync_interval') or 60)
+
+
+def clear_working(most=0):
+    """Take a skin's sign that something is on its way down (serviceclient.working):
+    the player has it now, or gave it up; or it was left on by a process Kodi
+    ended (most: only once it's this many seconds old)."""
+    since = kodi.get_property('working')
+    if not since:
+        return
+    try:
+        age = time.time() - float(since)
+    except ValueError:
+        age = most
+    if not 0 <= age < most:
+        kodi.clear_property('working')
+
 
 class Player(xbmc.Player):
     theme_playing = False  # what started last was a show page's theme tune (onPlayBackStarted)
@@ -265,6 +294,7 @@ class Player(xbmc.Player):
             pass
 
     def onAVStarted(self):
+        clear_working()
         playing_file = ''
         try:
             playing_file = self.getPlayingFile()
@@ -287,6 +317,7 @@ class Player(xbmc.Player):
                 playersubs.apply_pref(self.service, session)
 
     def onPlayBackStopped(self):
+        clear_working()
         self.service.cameras.stopped()
         self.service.multiview.stopped()
         self.service.recents_stopped()
@@ -294,6 +325,7 @@ class Player(xbmc.Player):
         self._ended()
 
     def onPlayBackEnded(self):
+        clear_working()
         self.service.cameras.stopped()
         self.service.multiview.stopped()
         self.service.recents_stopped(ended=True)
@@ -301,6 +333,7 @@ class Player(xbmc.Player):
         self._ended()
 
     def onPlayBackError(self):
+        clear_working()
         self.service.cameras.stopped(failed=True)
         self.service.multiview.stopped(failed=True)
         self.service.recents_stopped()
@@ -575,6 +608,10 @@ class Service(object):
         self.art_locks, self.art_locks_lock = {}, threading.Lock()
         self.progress_dialog = None
         self.next_sync = 0
+        self.synced_at = 0  # when the last whole sync was queued
+        self.live_at = 0  # when Silo's live updates were last there (check_sync)
+        self.live_missed = False  # they were away long enough since synced_at to have missed some
+        self.next_home = 0  # when Home's layout and rows are asked for again, with no sync to do it
         self.next_progress = 0
         self.signed_out_notice = False
         self.display_checked = False  # asked (or no need to) what the TV shows: ask_about_display
@@ -765,6 +802,7 @@ class Service(object):
             self.sync_rating_order()
         if ticks % 60 == 0:
             self.remind_tv()
+        clear_working(WORKING_MOST)
         if getattr(self, 'house', None):
             self.house.tick()
         if getattr(self, 'on_show', None):
@@ -826,9 +864,7 @@ class Service(object):
         if self.next_layout and now >= self.next_layout:
             self.next_layout = 0
             self.enqueue('layout')
-        if now >= self.next_sync:
-            self.next_sync = now + 60 * max(5, kodi.setting_int('sync_interval') or 60)
-            self.enqueue('sync')
+        self.check_sync(now)
         if now >= self.next_progress:
             connected = self.listener and self.listener.connected
             self.next_progress = now + (PROGRESS_POLL if connected else PROGRESS_POLL_OFFLINE)
@@ -871,6 +907,28 @@ class Service(object):
             self.deferred = []
         if self.library_update_pending and self.tasks.empty():
             self.library_update_pending = not kodi.refresh_library_views(refresh_list=False)
+
+    def check_sync(self, now):
+        """Queue the sync of the whole library when it's due: every
+        sync_interval, or LIVE_SYNC while Silo's live updates arrive without a
+        gap (LIVE_GAP: also Kodi asleep, no tick for as long). Home's rows,
+        which each sync brought up to date, are asked for every sync_interval
+        still (Silo changes some on its own: what's trending)."""
+        every = sync_every()
+        if self.live_at and now - self.live_at > LIVE_GAP and not self.live_missed:
+            self.live_missed = True
+            self.next_sync = min(self.next_sync, max(now, self.synced_at + every))
+        if self.listener and self.listener.connected:
+            self.live_at = now
+        if now >= self.next_sync:
+            live = self.live_at == now
+            self.synced_at, self.live_missed = now, False
+            self.next_sync = now + (max(every, LIVE_SYNC) if live else every)
+            self.next_home = now + every
+            self.enqueue('sync')
+        elif self.next_home and now >= self.next_home and not self.playing():
+            self.next_home = now + every
+            self.enqueue('layout')
 
     def tick_failed(self, error):
         """Log a failed second, once a minute while it keeps failing the same way."""
@@ -1195,6 +1253,7 @@ class Service(object):
         quietly goes out of date: say so (see sync_failure_notice)."""
         if kind_of(task) not in ('sync', 'fullsync'):
             return
+        self.next_sync = min(self.next_sync, time.time() + sync_every())  # not in LIVE_SYNC
         state, notify = sync_failure_notice(self.db.meta('sync_failures'), error, time.time())
         self.db.set_meta('sync_failures', state)
         if notify:
@@ -1952,38 +2011,61 @@ class Service(object):
             reminded = tvrows.load_reminders()  # start -> reminder: matched by channel and teams too
             teams = tvrows.team_names(kodi.setting('tv_teams'))
             days = dict(tvrows.ARCHIVE_DAYS)
+            on_iplayer = []
+
+            def ask_iplayer():
+                try:
+                    on_iplayer.append(iplayer.rows(teams, tvrows.mentions))
+                except Exception as error:  # the iPlayer rows stay as they were
+                    kodi.log_warning('TV page: iPlayer rows: %s' % error)
+            asking = kodi.background('iplayer-rows', ask_iplayer)  # the BBC's answers, while the guide is read
             cards = tvrows.gather(teams, reminded)
             self.recents_due |= tvrows.ARCHIVE_DAYS != days  # as publish_playlist_facts
             titles = cards.pop(tvrows.TITLES, {})
-            try:
-                cards.update(iplayer.rows(teams, tvrows.mentions))
-            except Exception as error:  # the iPlayer rows stay empty
-                kodi.log_warning('TV page: iPlayer rows: %s' % error)
             tvrows.fill_reminders(cards)
-            props = {}
-            for row, (key, title) in enumerate(tvrows.ROWS, 1):
-                props.update(home_cards.row_properties(row, cards.get(key) or [], 'tv', tvrows.CARDS,
-                                                       tvrows.CARD_FIELDS))
-                # A group row's title is its group's name (the layout's, from the last gather).
-                props['silo.tv.%d.title' % row] = titles.get(key, title)
             if titles != tvrows.saved_titles():
                 tvrows.save_titles(titles)
             self.publish_sport_flag()  # the playlist's groups are known now
-            shared = ('silo.tv.%d.' % TV_RECENT_ROW, 'silo.tv.%d.' % TV_IPLAYER_ROW)
-            with self.cards_lock:
-                if any(self.home_cards.get(key) != value for key, value in props.items() if key.startswith(shared)):
-                    self.recents_due = True  # Recents' Channels are this page's, and iPlayer's Pick Up cards
-            changed = self.publish_values('silo.tv.', props)
+            changed, first = 0, ''
+            asking.join(IPLAYER_WAIT)
+            if asking.is_alive():  # the page doesn't wait for the BBC: its rows stay as they were until it answers
+                changed = self.publish_tv_rows(cards, titles, keep='iplayer')
+                first = ' (without iPlayer in %.1f s)' % (time.time() - started)
+                self.tv_rows_good = time.time()
+                kodi.set_property('tv.stale', '')
+                asking.join(IPLAYER_MOST)
+            for found in on_iplayer:
+                cards.update(found)
+            changed += self.publish_tv_rows(cards, titles, keep='' if on_iplayer else 'iplayer')
             self.tv_rows_good = time.time()
             kodi.set_property('tv.stale', '')
-            kodi.log('TV page: %s (%d values changed) in %.1f s' % (
+            kodi.log('TV page: %s (%d values changed) in %.1f s%s' % (
                 ', '.join('%s %d' % (key, len(cards.get(key) or [])) for key, _ in tvrows.ROWS), changed,
-                time.time() - started))
+                time.time() - started, first))
         except Exception as error:  # never let it stop the service
             kodi.log_warning('TV page rows: %s' % described(error))
             kodi.set_property('tv.stale', kodi.string(30354) % when_said(self.tv_rows_good))
         finally:
             self.tv_publishing = False
+
+    def publish_tv_rows(self, cards, titles, keep=''):
+        """The TV page's rows from their cards (keep: the rows whose key starts
+        so stay as they are). How many values changed."""
+        props = {}
+        for row, (key, title) in enumerate(tvrows.ROWS, 1):
+            if keep and key.startswith(keep):
+                with self.cards_lock:
+                    props.update({name: value for name, value in self.home_cards.items()
+                                  if name.startswith('silo.tv.%d.' % row)})
+                continue
+            props.update(home_cards.row_properties(row, cards.get(key) or [], 'tv', tvrows.CARDS, tvrows.CARD_FIELDS))
+            # A group row's title is its group's name (the layout's, from the last gather).
+            props['silo.tv.%d.title' % row] = titles.get(key, title)
+        shared = ('silo.tv.%d.' % TV_RECENT_ROW, 'silo.tv.%d.' % TV_IPLAYER_ROW)
+        with self.cards_lock:
+            if any(self.home_cards.get(key) != value for key, value in props.items() if key.startswith(shared)):
+                self.recents_due = True  # Recents' Channels are this page's, and iPlayer's Pick Up cards
+        return self.publish_values('silo.tv.', props)
 
     def publish_values(self, prefix, props):
         """A page's values published apart from Home's rows (the TV page's,

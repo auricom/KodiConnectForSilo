@@ -51,7 +51,7 @@ msgid "Library ids not synced"
 msgstr ""
 
 msgctxt "#30018"
-msgid "Silo also tells Kodi about changes as they happen; this is the fallback check."
+msgid "Silo tells Kodi about changes as they happen, and the whole library is checked twice a day. This is how often it's checked while those live updates aren't getting through."
 msgstr ""
 
 msgctxt "#30020"
