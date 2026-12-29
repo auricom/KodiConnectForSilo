@@ -745,6 +745,7 @@ class Service(object):
         not skip the rest: saving the details once failed, and the relay
         was never closed."""
         steps = (('timers', self.cancel_timers),
+                 ('doorbell', self.cameras.stop),
                  ('relay', self.relay.stop),
                  ('events', self.stop_listener),
                  ('details', self.save_details),

@@ -28,10 +28,13 @@ loads pictures there as they are, never into its texture cache, and a new name
 makes it load the new picture. .prev is the one before, drawn under it, so the
 panel never blinks while the next one loads.
 """
+import http.client
 import json
 import os
+import socket
 import threading
 import time
+from urllib.parse import urlencode, urlsplit
 
 import requests
 import xbmc
@@ -134,6 +137,7 @@ class Cameras(object):
     def __init__(self, monitor):
         self.monitor = monitor
         self.session = requests.Session()
+        self.waiting = None        # the wait for rings' socket, for stop()
         self.cameras = []          # the server's list: id, name, kind, live
         self.listed_at = 0
         self.listed_from = None
@@ -162,6 +166,38 @@ class Cameras(object):
         reply = self.session.get(server_address() + path, params=params, timeout=timeout)
         reply.raise_for_status()
         return reply
+
+    def wait_for_events(self, last):
+        """The server's events after last: held there up to EVENTS_WAIT seconds
+        for the next. On a connection of its own, which stop() can end; one of
+        requests' can't be, and Kodi closing waited for it."""
+        server = urlsplit(server_address())
+        kind = http.client.HTTPSConnection if server.scheme == 'https' else http.client.HTTPConnection
+        connection = kind(server.hostname, server.port, timeout=10)
+        try:
+            connection.connect()
+            connection.sock.settimeout(EVENTS_WAIT + 15)
+            self.waiting = connection.sock
+            if self.monitor.abortRequested():  # stop() came before there was anything to end
+                return {}
+            connection.request('GET', '%s/events?%s' % (server.path, urlencode({'after': last, 'wait': EVENTS_WAIT})))
+            reply = connection.getresponse()
+            if reply.status != 200:
+                raise ValueError('the server answered %d' % reply.status)
+            return json.loads(reply.read().decode('utf-8'))
+        finally:
+            self.waiting = None
+            connection.close()
+
+    def stop(self):
+        """End the wait for rings: Kodi can't close while a thread of the
+        add-on's runs, and the wait outlasted the 30 s Kodi gives itself."""
+        waiting = self.waiting
+        if waiting:
+            try:
+                waiting.shutdown(socket.SHUT_RDWR)
+            except OSError:  # it ended by itself just now
+                pass
 
     def refresh_list(self, force=False):
         """The cameras, as Home properties for the skin; an empty list when there's no server."""
@@ -311,14 +347,16 @@ class Cameras(object):
                     last = self.get('/events', after=0, wait=0).json().get('last', 0)
                     self.refresh_list(force=True)
                     continue
-                answer = self.get('/events', timeout=EVENTS_WAIT + 15, after=last, wait=EVENTS_WAIT).json()
+                answer = self.wait_for_events(last)
                 for event in answer.get('events') or []:
                     if event.get('kind') == 'ring' and time.time() - event.get('at', 0) < RING_FRESH:
                         self.ring(event)
                 last = answer.get('last', last)
                 self.refresh_list()
             except Exception as error:  # never let it end the thread: no panel on a ring till Kodi restarted
-                if isinstance(error, (requests.RequestException, ValueError)):
+                if self.monitor.abortRequested():  # stop() ended the wait
+                    return
+                if isinstance(error, (OSError, http.client.HTTPException, ValueError)):  # requests' are OSErrors
                     kodi.log_debug('Cameras: waiting for rings: %s' % error)
                 else:
                     kodi.log_warning('Cameras: waiting for rings: %s' % error)

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """The review's fixes to the Sports page, the match centre, iPlayer, Multiview,
 the Cameras page and the Home page."""
+import json
+
 import pytest
 
 from resources.lib.silokodi import cameras, house, iplayer, kodi, sportshub
@@ -161,14 +163,108 @@ def test_rings_go_on_after_an_answer_that_isnt_expected(monkeypatch):
         def json(self):
             return self.answer
 
-    def get(path, timeout=10, **params):
+    def events(last):
         if not answers:
             monitor.looks = 0  # Kodi stopping
             raise requests.ConnectionError('gone')
-        return Reply(answers.pop(0))
-    monkeypatch.setattr(cams, 'get', get)
+        return answers.pop(0)
+    monkeypatch.setattr(cams, 'get', lambda path, **params: Reply(events(None)))
+    monkeypatch.setattr(cams, 'wait_for_events', events)
     cams.watch_rings()
     assert len(warnings) == 1 and rings == ['front-door']
+
+
+class EventsServer(object):
+    """A camera server whose /events answers at once with what's given, then holds the wait."""
+
+    def __init__(self, answers, status=200):
+        import http.server
+        import threading
+        self.asked, self.held, self.let_go = [], threading.Event(), threading.Event()
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                outer.asked.append(self.path)
+                if not answers:
+                    outer.held.set()
+                    outer.let_go.wait(20)
+                    return
+                body = json.dumps(answers.pop(0)).encode()
+                self.send_response(status)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True)
+        self.thread.start()
+        self.address = 'http://127.0.0.1:%d/cams' % self.server.server_port
+
+    def close(self):
+        self.let_go.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Stopping(object):
+    """A monitor that Kodi closing sets."""
+
+    def __init__(self):
+        import threading
+        self.event = threading.Event()
+
+    def abortRequested(self):
+        return self.event.is_set()
+
+    def waitForAbort(self, seconds):
+        return self.event.wait(seconds)
+
+
+def test_the_wait_for_rings_ends_with_the_add_on(monkeypatch):
+    """The server holds it for up to 50 s, and Kodi can't close while its thread runs."""
+    import threading
+    import time
+    server, said, rings = EventsServer([{'last': 4}, {'events': [{'kind': 'ring', 'at': time.time(), 'camera': 'door'}], 'last': 5}]), [], []
+    monkeypatch.setattr(kodi, 'setting', lambda key: server.address if key == 'cameras_server' else '')
+    for name in ('log_warning', 'log_debug'):
+        monkeypatch.setattr(kodi, name, said.append)
+    monitor = Stopping()
+    cams = cameras.Cameras(monitor=monitor)
+    monkeypatch.setattr(cams, 'refresh_list', lambda force=False: [])
+    monkeypatch.setattr(cams, 'ring', lambda event: rings.append(event['camera']))
+    thread = threading.Thread(target=cams.watch_rings, daemon=True)
+    try:
+        thread.start()
+        assert server.held.wait(5) and thread.is_alive()
+        assert rings == ['door'] and server.asked == ['/cams/events?after=0&wait=0', '/cams/events?after=4&wait=50',
+                                                      '/cams/events?after=5&wait=50']
+        monitor.event.set()  # as Kodi does, just before the service stops its parts
+        began = time.time()
+        cams.stop()
+        thread.join(5)
+        assert not thread.is_alive() and time.time() - began < 1
+        assert said == [] and cams.waiting is None  # nothing went wrong: nothing logged
+        cams.stop()  # nothing to end
+        # A wait begun as the add-on stops asks for nothing.
+        assert cams.wait_for_events(5) == {} and len(server.asked) == 3
+    finally:
+        server.close()
+
+
+def test_a_server_that_answers_an_error_is_no_answer(monkeypatch):
+    server = EventsServer([{'last': 9}], status=503)
+    monkeypatch.setattr(kodi, 'setting', lambda key: server.address if key == 'cameras_server' else '')
+    cams = cameras.Cameras(monitor=Stopping())
+    try:
+        with pytest.raises(ValueError):
+            cams.wait_for_events(3)
+        assert cams.waiting is None
+    finally:
+        server.close()
 
 
 # ----- the Home page: only what Skyline shows -----
