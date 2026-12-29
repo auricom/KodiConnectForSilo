@@ -89,12 +89,12 @@ def test_a_season_says_whether_it_has_missing_or_upcoming_episodes(monkeypatch):
     assert not props and len(asked) == 4 and ended == [True] * 5
 
 
-def test_a_show_opens_on_the_season_of_its_first_unwatched_episode(monkeypatch):
-    asked, found = [], [{'episodeid': 9, 'season': 3}]
+def test_a_show_opens_on_its_first_unwatched_episode(monkeypatch):
+    asked, found = [], [{'episodeid': 9, 'season': 3, 'episode': 2}]
     monkeypatch.setattr(plugin.kodi, 'jsonrpc', lambda method, **params: asked.append((method, params)) or {'episodes': list(found)})
-    assert plugin.next_season_path(41) == 'videodb://tvshows/titles/41/3/?tvshowid=41'
+    assert plugin.next_episode(41) == ('videodb://tvshows/titles/41/3/?tvshowid=41', '2')
     method, params = asked[0]
     assert method == 'VideoLibrary.GetEpisodes' and params['tvshowid'] == 41 and params['limits']['end'] == 1
     assert {'field': 'season', 'operator': 'greaterthan', 'value': '0'} in params['filter']['and']  # Specials aside
     del found[:]
-    assert plugin.next_season_path(41) == ''  # every episode watched: its first season
+    assert plugin.next_episode(41) == ('', '')  # every episode watched: its first season

@@ -1227,14 +1227,14 @@ def info_back(base):
     return info(page.get('type'), page.get('dbid'), how='back', restore=restore)
 
 
-def next_season_path(show_id):
-    """The season of a show's first unwatched episode, Specials aside, as Kodi's
-    own list of its seasons names it; '' with none unwatched."""
-    found = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, properties=['season'], limits={'start': 0, 'end': 1},
+def next_episode(show_id):
+    """A show's first unwatched episode, Specials aside: its season, as Kodi's
+    own list of the seasons names it, and its number; ('', '') with none."""
+    found = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, properties=['season', 'episode'], limits={'start': 0, 'end': 1},
                           filter={'and': [{'field': 'playcount', 'operator': 'is', 'value': '0'},
                                           {'field': 'season', 'operator': 'greaterthan', 'value': '0'}]},
                           sort={'method': 'episode', 'order': 'ascending'}) or {}).get('episodes') or []
-    return mapping.season_path(show_id, found[0].get('season')) if found else ''
+    return (mapping.season_path(show_id, found[0].get('season')), str(found[0].get('episode') or '')) if found else ('', '')
 
 
 def info(kind, dbid, how='fresh', restore=None):
@@ -1262,8 +1262,10 @@ def info(kind, dbid, how='fresh', restore=None):
             # details (library.SHOW_FIELDS) already hold that.
             content_id = mapping.content_id_from_path(details.get('file') or '')
         if kind == 'tvshow':
-            # The season its page opens on, known before it does (an episode's: mapping.silo_props).
-            listitem.setProperty('silo.season_path', next_season_path(int(dbid)))
+            # The season and episode its page opens on, known before it does (an episode's: mapping.py).
+            season, number = next_episode(int(dbid))
+            listitem.setProperty('silo.season_path', season)
+            listitem.setProperty('silo.next_episode', number)
         if content_id:
             extra = ask_service('command/tint', timeout=5, id=content_id, videos=1, also_in=1, tracks=1)
             videos = extra.get('videos') or []
@@ -1297,6 +1299,9 @@ def info(kind, dbid, how='fresh', restore=None):
         xbmcgui.Window(12003).clearProperty('silo.marked')
         from . import infotrail
         infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore)
+        if kind != 'movie':
+            from . import pagerow
+            kodi.background('page-row', pagerow.place)
         xbmcgui.Dialog().info(listitem)
 
 
