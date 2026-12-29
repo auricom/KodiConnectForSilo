@@ -20,7 +20,7 @@ the window; run() does the one chosen (OK on it: the plugin's option)."""
 import json
 import time
 
-from . import kodi
+from . import kodi, mapping
 
 WINDOW = 1181
 LIST = 5690  # Skyline's options list
@@ -81,11 +81,15 @@ def iplayer_actions(resumable, watched, continuing, programme):
             + (['remove_iplayer'] if continuing else []) + (['episodes'] if programme else []))
 
 
+PLOT_LIMIT = 112  # characters: the panel's three lines (measured on a library's plots)
+
+
 def publish(values, found, labels=None, label2s=None):
     # The panel's look: 'home' for Silo's cards (Home's menu colour), else Live TV's glass.
     values.setdefault('style', '')
     # Home's wash colour behind the panel, for any card it opens from (Home's rows, the TV page's).
     values.setdefault('tint', home_tint())
+    values['plot'] = mapping.shortened(values.get('plot'), PLOT_LIMIT)
     values.setdefault('list', '')  # 'goals' while it lists a match's goals (Back returns)
     for key, value in values.items():
         kodi.set_property('opt.' + key, value)

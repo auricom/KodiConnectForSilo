@@ -262,12 +262,26 @@ def write_playlist(folder, prefix, text):
     return path
 
 
+# The pages whose hero shows a card's plot (Home's, Movies' and Shows' leave it to the artwork): its two lines, in
+# characters (measured on a library's plots).
+PLOT_PAGES = ('requests', 'tv', 'recents')
+PLOT_LIMIT = 108
+
+
+def with_short_plots(cards, page):
+    """A page's cards, their plots ending within the lines its hero has."""
+    if page not in PLOT_PAGES:
+        return cards
+    return [dict(card, plot=mapping.shortened(card['plot'], PLOT_LIMIT)) if card.get('plot') else card
+            for card in cards]
+
+
 def file_row_properties(row, cards, page, folder):
     """A row's cards written to a playlist in folder, and the row's
     properties: the file's path and how many cards it has."""
     if not cards:
         return {'silo.%s.%d.file' % (page, row): '', 'silo.%s.%d.cards' % (page, row): '0'}
-    path = write_playlist(folder, '%s-%d' % (page, row), row_file_text(cards))
+    path = write_playlist(folder, '%s-%d' % (page, row), row_file_text(with_short_plots(cards, page)))
     return {'silo.%s.%d.file' % (page, row): path, 'silo.%s.%d.cards' % (page, row): str(len(cards))}
 
 
@@ -365,6 +379,7 @@ def row_properties(row, cards, page='home', count=CARDS, fields=FIELDS):
     leaves none. fields: the ones the page's skin reads (the TV page's
     tvrows.CARD_FIELDS)."""
     props = {}
+    cards = with_short_plots(cards, page)
     for index in range(1, count + 1):
         values = cards[index - 1] if index <= len(cards) else {}
         for field in fields:

@@ -2277,12 +2277,17 @@ class Service(object):
 
     def publish_tv_title(self):
         """What Live TV is playing, without the guide's live mark, for
-        Skyline's TV page hero (tv.playing_title): its cards' titles are so."""
+        Skyline's TV page hero (tv.playing_title): its cards' titles are so.
+        And its plot, short enough for the hero (tv.playing_plot)."""
         self.publish_catchup_logo()
-        title, channel = '', ''
+        title, channel, plot = '', '', ''
         if xbmc.getCondVisibility('VideoPlayer.Content(LiveTV)'):
             title = tvrows.without_marks(xbmc.getInfoLabel('VideoPlayer.Title'))
             channel = xbmc.getInfoLabel('VideoPlayer.ChannelName')
+            plot = xbmc.getInfoLabel('VideoPlayer.Plot')
+        if plot != getattr(self, 'tv_plot', None):  # by itself: the next episode can have the same title
+            self.tv_plot = plot
+            kodi.set_property('tv.playing_plot', mapping.shortened(plot, home_cards.PLOT_LIMIT))
         if (title, channel) != getattr(self, 'tv_playing', None):
             self.tv_playing = (title, channel)
             kodi.set_property('tv.playing_title', title)

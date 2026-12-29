@@ -748,6 +748,12 @@ def fitted(text, limit=BIO_LIMIT):
     return cut + '…'
 
 
+def shortened(text, limit):
+    """A description as one paragraph that ends within limit characters, for a
+    box of a few lines: Kodi cuts what doesn't fit, with nothing to say so."""
+    return fitted(' '.join((text or '').split()), limit)
+
+
 def person_facts(person, today=None):
     """Silo's person page facts (catalog/people/{id}) for a skin, as Silo's
     Apple TV app shows them: 'Born 20 Jun 1967', '59 years old' (or 'Died 3 Jan
@@ -762,7 +768,7 @@ def person_facts(person, today=None):
     today = today or datetime.now().date().timetuple()[:3]
     label = lambda date: '%d %s %d' % (date[2], MONTHS[date[1] - 1], date[0])
     # The biography as one paragraph, as Silo's app runs it (Silo's has line breaks).
-    facts = {'name': person.get('name') or '', 'bio': fitted(' '.join((person.get('bio') or '').split())),
+    facts = {'name': person.get('name') or '', 'bio': shortened(person.get('bio'), BIO_LIMIT),
              'place': person.get('birthplace') or '', 'born': '', 'age': '', 'died': ''}
     if born:
         facts['born'] = 'Born %s' % label(born)
