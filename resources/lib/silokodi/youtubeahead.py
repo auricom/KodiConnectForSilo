@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import xbmc
 import xbmcaddon
 
-from . import keymap, kodi, mapping, pictures, recents
+from . import keymap, kodi, mapping, pictures, preload, recents
 
 ADDON = 'plugin.video.youtube'
 MENU = 'plugin://%s/' % ADDON
@@ -87,7 +87,10 @@ class YouTubeAhead(object):
             if not self.failed:
                 self.due = 0
         if time.time() >= self.due and self.wanted():
-            self.load()
+            try:
+                self.load()
+            finally:
+                preload.load()  # Kodi dropped the add-on's own for YouTube's
 
     @staticmethod
     def wanted():

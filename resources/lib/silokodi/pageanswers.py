@@ -36,11 +36,12 @@ VERSION = 1
 class PageAnswers(object):
     """fetch(content_id, opening): a title's answer (commands.page_answer), or
     an error of failures. title_of(kind, kodi_id): its content id, or None.
-    owner(): the server and profile the answers are for."""
+    owner(): the server and profile the answers are for. rested(): called as
+    the remote rests on a card."""
 
-    def __init__(self, fetch, title_of, owner, monitor, failures=(), ready=lambda: True):
+    def __init__(self, fetch, title_of, owner, monitor, failures=(), ready=lambda: True, rested=lambda: None):
         self.fetch, self.title_of, self.owner = fetch, title_of, owner
-        self.monitor, self.failures, self.ready = monitor, failures, ready
+        self.monitor, self.failures, self.ready, self.rested = monitor, failures, ready, rested
         self.changed = threading.Condition()
         self.kept = OrderedDict()  # content id: {'answer', 'at'}, the last used last
         self.kept_for = None  # whose they are
@@ -177,6 +178,7 @@ class PageAnswers(object):
         if not last or last[0] != card:
             return card, False
         if not last[1]:
+            self.rested()
             content_id = self.title_of(*card)
             if content_id and not self.fresh(content_id):
                 self.ask(content_id)

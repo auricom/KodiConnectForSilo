@@ -2,7 +2,7 @@
 """The YouTube screen's first page loaded before it's opened (youtubeahead.py)."""
 import pytest
 
-from resources.lib.silokodi import keymap, kodi, pictures, recents, youtubeahead
+from resources.lib.silokodi import keymap, kodi, pictures, preload, recents, youtubeahead
 
 NOW = 1800000000.0
 TTL = 600  # how long the YouTube add-on keeps a page
@@ -25,6 +25,7 @@ class Box(object):
         self.free = 50 * 1024 ** 3
         self.menu = ['search', 'browse/?id=FEtopics&title=Home', 'browse/?id=FEsubscriptions&title=Subscriptions']
         self.on_save = lambda: None
+        self.ours = []  # how many YouTube calls there had been as the plugin's own code was loaded again
 
     def time(self):
         return self.now
@@ -107,6 +108,7 @@ def box(monkeypatch):
     monkeypatch.setattr(recents, 'load', lambda: {
         'places': {'youtube': {'when': box.opened_at}} if box.opened_at else {}})
     monkeypatch.setattr(kodi, 'jsonrpc', box.jsonrpc)
+    monkeypatch.setattr(preload, 'load', lambda: box.ours.append(len(box.listed)))
     monkeypatch.setattr(kodi, 'setting_bool', lambda key: key == 'youtube_ahead' and box.on)
     monkeypatch.setattr(kodi, 'log', box.log.append)
     monkeypatch.setattr(kodi, 'log_warning', box.log.append)
@@ -159,6 +161,18 @@ def test_closing_its_screen_loads_the_page_again_as_a_video_drops_it(box):
     began = box.now
     box.run(3)
     assert len(box.fetched) == 2 and box.fetched[-1][1] - began == 1
+
+
+def test_the_plugins_own_code_is_loaded_again_after_it(box):
+    """Kodi keeps one add-on's loaded: YouTube's took its place."""
+    box.run(200)
+    assert len(box.ours) == 4 and box.ours[-1] == len(box.listed)
+    box.idle = 60
+    box.run(600)
+    assert len(box.ours) == 4  # nor when YouTube isn't asked
+    box.idle, box.offline = 0, True
+    box.run(5)
+    assert len(box.ours) == 5 and box.ours[-1] == len(box.listed)
 
 
 def test_the_first_tiles_pictures_are_saved_once_a_page(box):

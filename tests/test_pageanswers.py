@@ -48,11 +48,12 @@ class Setup(object):
         monkeypatch.setattr(pageanswers.xbmc, 'getGlobalIdleTime', lambda: self.idle, raising=False)
         monkeypatch.setattr(pageanswers.xbmc, 'getCondVisibility', lambda condition: self.video)
         monkeypatch.setattr(pageanswers, 'focused', self.focused)
+        self.rests = []
         self.pages = self.make()
 
     def make(self):
         return PageAnswers(self.fetch, lambda kind, number: {1: 'film', 2: 'other'}.get(number), lambda: self.owner, Monitor(),
-                           failures=(Away,))
+                           failures=(Away,), rested=lambda: self.rests.append(self.focus))
 
     def fetch(self, content_id, opening):
         self.asked.append((content_id, opening))
@@ -243,3 +244,11 @@ def test_a_page_opening_is_not_asked_for_again_as_the_card_in_focus(setup, monke
     setup.gate.set()
     setup.settle()
     assert setup.pages.get('film') and not setup.pages.asking
+
+
+def test_a_card_rested_on_has_the_plugins_code_loaded_too(setup):
+    last = None
+    for card in (('movie', 1), ('movie', 9), ('movie', 9), ('movie', 9), None, None):  # 9: not Silo's
+        setup.focus = card
+        last = setup.pages.look(last)
+    assert setup.rests == [('movie', 9)]

@@ -20,7 +20,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from . import api
 from .api import ApiError, SignedOut, SiloClient
@@ -153,6 +153,7 @@ STARTUP_QUIET = 60
 PAGE_LOADING = 6  # seconds a page's rows show while they start loading (then empty ones hide)
 DETAILS_SAVE_INTERVAL = 30
 PAGES_SAVE_INTERVAL = 300  # also as the service stops
+PRELOAD_AT = 10  # seconds after a start: the plugin's code (preload.py), once Home has begun on its rows
 # Direct paths' folder pairs in the Playback settings (direct_silo_N, direct_kodi_N).
 DIRECT_FOLDERS = 3
 
@@ -522,7 +523,8 @@ class Service(object):
         self.pages = pageanswers.PageAnswers(
             functools.partial(commands.page_answer, self), lambda kind, dbid: (self.db.by_kodi(kind, dbid) or {}).get('content_id'),
             lambda: '%s|%s' % (self.store.get('server_url') or '', self.store.get('profile_id') or ''), self.monitor,
-            failures=commands.SILO_ERRORS, ready=lambda: self.store.signed_in)
+            failures=commands.SILO_ERRORS,
+            ready=lambda: self.store.signed_in and xbmc.getSkinDir() == keymap.SKIN, rested=preload.soon)
         self.youtube = youtubeahead.YouTubeAhead(self.monitor)  # its TV screen loaded before it's opened
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a
@@ -731,6 +733,8 @@ class Service(object):
 
     def tick(self, ticks):
         """The main loop's second: what's due now."""
+        if ticks == PRELOAD_AT and self.store.signed_in and xbmc.getSkinDir() == keymap.SKIN and not self.playing():
+            preload.load()  # the first page opened shouldn't wait for it
         if ticks % 10 == 0:  # the skin may have changed
             self.sync_keymap()
             self.sync_rating_order()

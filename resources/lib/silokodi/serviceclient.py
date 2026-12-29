@@ -1,15 +1,12 @@
 # -*- coding: utf-8 -*-
 """Asking the add-on's service for something, over its loopback relay, from
 the short-lived plugin, context and options processes. Kept free of
-requests and of the plugin module so any of them can import it cheaply."""
+requests and of the plugin module so any of them can import it cheaply, and
+of urllib.request too: with it come TLS, email and more, half of the time
+the plugin took to load on a TV box."""
 import json
-
-try:
-    from urllib.parse import urlencode
-    from urllib.error import HTTPError
-    from urllib.request import urlopen
-except ImportError:  # pragma: no cover
-    raise
+import socket
+from urllib.parse import urlencode
 
 from . import kodi
 
@@ -27,18 +24,39 @@ def relay_port():
     return RELAY_PORT
 
 
+def fetch(port, target, timeout):
+    """(status, body) of a GET from the relay. timeout: for each wait, as urlopen's."""
+    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as connection:
+        # HTTP/1.0: the relay closes the connection after its answer.
+        connection.sendall(('GET %s HTTP/1.0\r\nHost: 127.0.0.1:%d\r\n\r\n' % (target, port)).encode('ascii'))
+        parts = []
+        while True:
+            part = connection.recv(65536)
+            if not part:
+                break
+            parts.append(part)
+    head, _, body = b''.join(parts).partition(b'\r\n\r\n')
+    lines = head.decode('latin-1').split('\r\n')
+    status = lines[0].split(' ')
+    if len(status) < 2 or not status[1].isdigit():
+        raise ValueError('no answer')
+    for line in lines[1:]:
+        name, _, value = line.partition(':')
+        if name.lower() == 'content-length' and int(value) != len(body):
+            raise ValueError('%d of %d bytes' % (len(body), int(value)))
+    return int(status[1]), body
+
+
 def ask_service(path, timeout=75, **query):
-    url = 'http://127.0.0.1:%d/%s' % (relay_port(), path)
     # The service's key to its commands (relay.token).
     query['token'] = kodi.get_property('relay_token')
-    url += '?' + urlencode(query)
     try:
-        with urlopen(url, timeout=timeout) as response:
-            return json.loads(response.read().decode('utf-8'))
-    except HTTPError as error:
+        status, body = fetch(relay_port(), '/%s?%s' % (path, urlencode(query)), timeout)
+        if status == 200:
+            return json.loads(body.decode('utf-8'))
         # It answered but failed (an error inside it) or refused (a stale key):
         # it is running, so restarting Kodi isn't the cure.
-        kodi.log_error('KodiConnectForSilo service answered %s: %s' % (error.code, error))
+        kodi.log_error('KodiConnectForSilo service answered %s' % status)
         return {'error': kodi.string(30287)}
     except Exception as error:
         kodi.log_error('KodiConnectForSilo service did not answer: %s' % error)

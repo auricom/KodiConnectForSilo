@@ -2,7 +2,6 @@
 """Live TV's recently watched channels for a Silo-style skin, as TiviMate
 keeps them: newest first, not the one playing, and without any the viewer
 removed (until they watch it again; Kodi itself can't forget a channel)."""
-import calendar
 import glob
 import json
 import os
@@ -183,6 +182,7 @@ def utc_seconds(stamp):
     time.strptime: Kodi's embedded Python can lose _strptime after its first
     use ("'NoneType' object is not callable")."""
     day, _, clock = stamp.partition(' ')
+    import calendar  # it and its locale, only when a time is read: the plugin loads this module each time
     return calendar.timegm(tuple(int(part) for part in day.split('-') + (clock or '0:0:0').split(':')) + (0, 0, 0))
 
 

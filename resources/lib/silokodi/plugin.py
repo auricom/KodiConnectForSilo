@@ -22,7 +22,7 @@ import xbmcplugin
 # Kept light: Kodi starts a fresh Python for every play and widget refresh,
 # and on a 2 GB device the ~7 MB that requests costs is worth saving. Sign-in
 # code (which needs requests) is imported only when used.
-from . import channels, display, kodi, mapping, pagefacts, tracks
+from . import channels, display, infotrail, kodi, mapping, pagefacts, pagerow, tracks
 from . import rows as home_cards
 from .library import CAST_LIMIT, details_of
 from .serviceclient import ask_service
@@ -67,6 +67,8 @@ def run(argv):
     mode = params.get('mode')
     if mode == 'play':
         return play(handle, params, len(argv) > 3 and argv[3] == 'resume:true')
+    if mode == 'ready':
+        return  # the service had this module loaded for the next call (preload.py)
     from .context import run_key
     if run_key(mode, base):
         # Skyline's keys (Back, Play, Menu, Info): default.py runs them before
@@ -887,7 +889,6 @@ def request_info(base, media_type, tmdb_id, how='fresh', restore=None):
     # Its cast from these details (the plugin's cast list asked Silo again).
     info_lists(listitem, home_cards.cast_entries([dict(person, order=index) for index, person
                                                   in enumerate(summary.get('cast') or [])]), [])
-    from . import infotrail
     infotrail.shown(listitem, {'mode': 'request_info', 'type': media_type, 'tmdb': tmdb_id}, how, restore)
     xbmcgui.Dialog().info(listitem)
 
@@ -1218,7 +1219,6 @@ def focus_param(value):
 def info_back(base):
     """Back on an info page reached from another: the page it came from,
     with the card picked there focused (infotrail.py)."""
-    from . import infotrail
     found = infotrail.back()
     if not found:
         return
@@ -1255,7 +1255,6 @@ def info(kind, dbid, how='fresh', restore=None):
     if item:
         url, listitem, _ = item
         listitem.setPath(url)
-        from . import infotrail
         videos, also, token = None, None, infotrail.new_token()
         content_id = mapping.content_id_from_path(url)
         if not content_id and kind == 'tvshow':
@@ -1302,7 +1301,6 @@ def info(kind, dbid, how='fresh', restore=None):
         infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore, token)
         closed = threading.Event()
         if kind != 'movie':
-            from . import pagerow
             kodi.background('page-row', pagerow.place, closed)
         try:
             xbmcgui.Dialog().info(listitem)
@@ -1372,7 +1370,6 @@ def box_set_info(set_id, how='fresh', restore=None):
     info_lists(listitem, [], [])  # no cast or videos: no plugin runs for them
     for name in ('silo.marked', 'silo.watchlist.for', 'silo.myrating.for'):
         xbmcgui.Window(12003).clearProperty(name)
-    from . import infotrail
     infotrail.shown(listitem, {'mode': 'info', 'type': 'set', 'dbid': str(set_id)}, how, restore)
     xbmcgui.Dialog().info(listitem)
 

@@ -10,7 +10,7 @@ from . import kodi
 
 def ask_service(path, timeout=75, **query):
     """serviceclient's, loaded when first asked: most keys never ask the
-    service, and it brings urllib.request."""
+    service."""
     from .serviceclient import ask_service as ask
     return ask(path, timeout=timeout, **query)
 

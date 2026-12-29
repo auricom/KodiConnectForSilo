@@ -192,19 +192,9 @@ def test_shuffle_plays_from_the_collection_skyline_has_open(monkeypatch):
 def test_the_plugin_sends_the_relays_token(monkeypatch):
     asked = []
     monkeypatch.setattr(plugin.kodi, 'get_property', lambda key: 'secret' if key == 'relay_token' else '')
-
-    class Response(object):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def read(self):
-            return b'{}'
-    monkeypatch.setattr(serviceclient, 'urlopen', lambda url, timeout: asked.append(url) or Response())
-    serviceclient.ask_service('command/sync', timeout=1)
-    assert asked == ['http://127.0.0.1:%d/command/sync?token=secret' % serviceclient.relay_port()]
+    monkeypatch.setattr(serviceclient, 'fetch', lambda *args: asked.append(args) or (200, b'{}'))
+    assert serviceclient.ask_service('command/sync', timeout=1) == {}
+    assert asked == [(serviceclient.relay_port(), '/command/sync?token=secret', 1)]
 
 
 def silo_panel(monkeypatch, labels, card):
