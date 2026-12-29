@@ -32,6 +32,21 @@ def now():
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
+def episode_pictures(path, show_id=None):
+    """[(show's id, season, episode, times watched, last watched, its picture's
+    address)] of every episode with a picture, or of one show's: read only."""
+    connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)
+    try:
+        return connection.execute(
+            'SELECT episode.idShow, CAST(episode.c12 AS INTEGER), CAST(episode.c13 AS INTEGER), '
+            "COALESCE(files.playCount, 0), COALESCE(files.lastPlayed, ''), art.url "
+            'FROM episode JOIN files ON files.idFile = episode.idFile '
+            "JOIN art ON art.media_id = episode.idEpisode AND art.media_type = 'episode' AND art.type = 'thumb'"
+            + (' WHERE episode.idShow = ?' if show_id else ''), (int(show_id),) if show_id else ()).fetchall()
+    finally:
+        connection.close()
+
+
 @contextmanager
 def open_video_db(path, version):
     """One write transaction against Kodi's video database."""

@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """Titles' pictures saved before they're first shown (pictures.py)."""
 import re
+import sqlite3
 from types import SimpleNamespace
 from urllib.parse import quote, unquote
 
 import pytest
 
-from resources.lib.silokodi import keymap, kodi, mapping, pictures
+from resources.lib.silokodi import commands, keymap, kodi, kodidb, mapping, pictures
 from resources.lib.silokodi.syncdb import SyncDB
 
 PORT = 57578
@@ -44,7 +45,7 @@ class Clock(object):
 def world(monkeypatch, tmp_path):
     """Kodi as pictures.py sees it: what plays, how long the remote has rested, its cache."""
     clock = Clock()
-    state = SimpleNamespace(clock=clock, playing=False, idle=1000, on=True, ready=True, skin=keymap.SKIN,
+    state = SimpleNamespace(clock=clock, playing=False, video=False, episodes=[], idle=1000, on=True, ready=True, skin=keymap.SKIN,
                             cached=[], asked=[], broken=set(), silo=True, free=50 * 1024 ** 3, log=[],
                             db=SyncDB(str(tmp_path)), saved_at={})
 
@@ -66,13 +67,18 @@ def world(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pictures.time, 'time', clock.time)
     monkeypatch.setattr(pictures.xbmcvfs, 'File', File, raising=False)
-    monkeypatch.setattr(pictures.xbmc, 'getCondVisibility', lambda what: what == 'Player.HasMedia' and state.playing)
+    monkeypatch.setattr(pictures.xbmc, 'getCondVisibility', lambda what: {
+        'Player.HasMedia': state.playing or state.video, 'Player.HasVideo': state.video}[what])
     monkeypatch.setattr(pictures.xbmc, 'getGlobalIdleTime', lambda: state.idle)
     monkeypatch.setattr(pictures.xbmc, 'getSkinDir', lambda: state.skin, raising=False)
     monkeypatch.setattr(pictures.shutil, 'disk_usage', lambda path: SimpleNamespace(free=state.free))
     monkeypatch.setattr(kodi, 'setting_bool', lambda key: key == 'save_pictures' and state.on)
     monkeypatch.setattr(kodi, 'textures_under', lambda prefix: [
         {'textureid': 1, 'url': wrapped(url)} for url in state.cached if url.startswith(prefix)])
+    monkeypatch.setattr(kodi, 'database_dir', lambda: str(tmp_path))
+    monkeypatch.setattr(kodidb, 'find_video_db', lambda folder: (folder + '/MyVideos131.db', 131))
+    monkeypatch.setattr(kodidb, 'episode_pictures', lambda path, show_id=None: [
+        row for row in state.episodes if show_id in (None, row[0])])
     monkeypatch.setattr(kodi, 'log', state.log.append)
     monkeypatch.setattr(kodi, 'log_warning', state.log.append)
     state.saver = pictures.Pictures(state.db, PORT, clock, lambda: state.ready)
@@ -199,6 +205,195 @@ def test_room_that_cant_be_told_doesnt_stop_it(monkeypatch):
         raise OSError('a network share')
     monkeypatch.setattr(pictures.shutil, 'disk_usage', broken)
     assert pictures.room() is None
+
+
+# ----- episodes -----
+
+def still(show, season, episode):
+    return address('episode-%d-%d-%d' % (show, season, episode), 'thumb')
+
+
+def episodes(show, seasons, seen=()):
+    """A show's rows as kodidb.episode_pictures gives them. seasons: {season: its
+    episodes}, seen: {(season, episode): (times watched, when)}."""
+    return [(show, season, number) + dict(seen).get((season, number), (0, '')) + (still(show, season, number),)
+            for season, count in seasons.items() for number in range(1, count + 1)]
+
+
+def shown(addresses):
+    """Their (season, episode)s."""
+    return [tuple(int(n) for n in a.split('/')[-2].split('-')[2:]) for a in addresses]
+
+
+def test_an_unwatched_shows_first_episodes():
+    rows = episodes(1, {0: 9, 1: 8, 2: 8})
+    assert shown(a for a, _first in pictures.first_episodes(rows)) == [(1, n) for n in range(1, 6)]
+
+
+def test_where_you_are_and_where_its_page_opens():
+    """Season 3 begun, with an episode of season 1 stopped part way: Continue
+    Watching opens on S3 E2, the show's own page on S1 E1."""
+    seen = {(season, n): (1, '2026-12-0%d 20:00:%02d' % (season, n)) for season in (1, 2) for n in range(1, 11)}
+    seen.update({(1, 1): (0, '2026-11-01 20:00:00'), (3, 1): (1, '2026-12-28 20:22:53')})
+    rows = episodes(618, {1: 10, 3: 10, 5: 10, 2: 10, 4: 10}, seen)  # as Kodi lists them: out of order
+    assert shown(a for a, _first in pictures.first_episodes(rows)) == (
+        [(3, n) for n in range(1, 6)] + [(1, n) for n in range(1, 6)])
+
+
+@pytest.mark.parametrize('seen, first', [
+    ({(1, 6): (0, '2026-12-28 20:00:00')}, (1, 4)),   # stopped part way: that one, third on the page
+    ({(1, 6): (1, '2026-12-28 20:00:00')}, (1, 5)),   # finished: the next
+    ({(1, 10): (1, '2026-12-28 20:00:00')}, (2, 1)),  # a season finished: the next one's first
+    ({(2, 10): (1, '2026-12-28 20:00:00')}, (2, 6)),  # nothing after it: the season's last five
+    ({(1, 3): (1, ''), (1, 4): (2, '')}, (1, 3))])    # watched with no date: the furthest
+def test_the_place_you_are_at(seen, first):
+    rows = episodes(1, {1: 10, 2: 10}, seen)
+    assert shown(a for a, _first in pictures.first_episodes(rows))[0] == first
+
+
+def test_a_show_all_watched_and_one_of_specials_only():
+    watched = episodes(1, {1: 3}, {(1, n): (1, '2026-12-01 20:00:0%d' % n) for n in (1, 2, 3)})
+    assert shown(a for a, _first in pictures.first_episodes(watched)) == [(1, 1), (1, 2), (1, 3)]
+    assert shown(a for a, _first in pictures.first_episodes(episodes(2, {0: 2}))) == [(0, 1), (0, 2)]
+    assert pictures.first_episodes([]) == []
+
+
+def test_the_shows_you_watch_come_first_then_the_newest(monkeypatch):
+    monkeypatch.setattr(pictures, 'NEWEST', 2)
+    rows = (episodes(1, {1: 1}, {(1, 1): (0, '2026-12-01 20:00:00')}) + episodes(2, {1: 1}, {(1, 1): (0, '2026-12-02 20:00:00')})
+            + episodes(3, {1: 1}) + episodes(4, {1: 1}))
+    assert pictures.first_episodes(rows) == [
+        (still(2, 1, 1), True), (still(1, 1, 1), True), (still(4, 1, 1), False), (still(3, 1, 1), False)]
+
+
+def test_a_round_saves_them_after_the_newest_titles(world, monkeypatch):
+    monkeypatch.setattr(pictures, 'NEWEST', 1)
+    for number in (1, 2):
+        add(world.db, 'tvshow', number, ('poster',))
+    world.episodes = episodes(1, {1: 1}, {(1, 1): (0, '2026-12-01 20:00:00')}) + episodes(2, {1: 9})
+    world.episodes.append((3, 1, 1, 0, '', 'https://elsewhere.example/a.jpg'))  # another source's show
+    world.cached.append(still(2, 1, 1))
+    world.saver.round()
+    assert world.asked == [address('tvshow:2', 'poster'), still(1, 1, 1), address('tvshow:1', 'poster')] + [
+        still(2, 1, n) for n in (2, 3, 4, 5)]
+
+
+def test_kodis_library_in_use_leaves_the_titles(world, monkeypatch):
+    def locked(path, show_id=None):
+        raise sqlite3.OperationalError('database is locked')
+    monkeypatch.setattr(kodidb, 'episode_pictures', locked)
+    add(world.db, 'movie', 1, ('poster',))
+    world.saver.round()
+    assert world.asked == [address('movie:1', 'poster')] and 'database is locked' in world.log[0]
+
+
+# ----- a show's page opened -----
+
+def test_an_opened_season_first_then_the_start_of_the_others(world):
+    """While the remote is in use and the show's theme tune plays."""
+    world.idle, world.playing = 0, True
+    world.episodes = episodes(7, {1: 8, 2: 8, 3: 8}, {(2, 4): (0, '2026-12-01 20:00:00')}) + episodes(8, {1: 3})
+    world.cached.append(still(7, 2, 3))
+    world.saver.show_opened(7, 2)
+    world.saver.save_opened()
+    assert shown(world.asked) == ([(2, 2), (2, 4), (2, 5), (2, 6), (2, 1), (2, 7), (2, 8)]
+                                  + [(1, n) for n in range(1, 6)] + [(3, n) for n in range(1, 6)])
+    world.asked[:] = []
+    world.saver.save_opened()
+    assert world.asked == []
+
+
+def test_a_daily_show_isnt_saved_whole(world):
+    world.episodes = episodes(7, {1: 300})
+    world.saver.show_opened(7, 1)
+    world.saver.save_opened()
+    assert len(world.asked) == pictures.MOST
+
+
+def test_the_page_opened_last_goes_first(world):
+    world.episodes = episodes(7, {1: 20}) + episodes(8, {1: 2})
+    world.saver.show_opened(7, 1)
+    world.clock.steps = [(world.clock.now + 0.25, lambda: world.saver.show_opened(8, 1))]
+    world.saver.save_opened()
+    assert [a.split('/')[-2] for a in world.asked][-2:] == ['episode-8-1-1', 'episode-8-1-2'] and len(world.asked) < 8
+
+
+def test_an_opened_shows_wait_for_a_video(world):
+    world.episodes = episodes(7, {1: 20})
+    world.saver.show_opened(7, 1)
+    world.clock.steps = [(world.clock.now + 1.25, lambda: setattr(world, 'video', True)),
+                         (2000, lambda: setattr(world, 'video', False))]
+    world.clock.stop_at = 2100
+    world.saver.watch()
+    when = [world.saved_at[still(7, 1, n)] for n in range(1, 21)]
+    assert max(when[:3]) < 1010 and min(when[4:]) >= 2000
+
+
+def test_an_opened_show_doesnt_wait_for_a_round_to_end(world):
+    """The rest of the library is waiting for the remote, which is in use."""
+    for number in range(1, pictures.NEWEST + 2):
+        add(world.db, 'movie', number, ('poster',))
+    world.idle, world.episodes = 0, episodes(7, {1: 2})
+    world.saver.due = 0
+    world.clock.steps = [(1200, lambda: world.saver.show_opened(7, 1))]
+    world.clock.stop_at = 1300
+    world.saver.watch()
+    assert address('movie:1', 'poster') not in world.asked
+    assert world.saved_at[still(7, 1, 1)] < 1010  # among those of the shows saved at once
+
+
+@pytest.mark.parametrize('change', [{'on': False}, {'ready': False}, {'free': pictures.ROOM - 1}])
+def test_an_opened_shows_not_when_off_or_short_of_room(world, change):
+    world.episodes = episodes(7, {1: 2})
+    vars(world).update(change)
+    world.saver.show_opened(7, 1)
+    world.saver.save_opened()
+    assert world.asked == []
+
+
+def test_silo_away_as_a_show_opens(world):
+    world.episodes, world.silo = episodes(7, {1: 20}), False
+    world.saver.show_opened(7, 1)
+    world.saver.save_opened()
+    assert len(world.asked) == pictures.IN_A_ROW and not world.saver.failures
+
+
+def test_a_show_that_cant_be_read_doesnt_end_the_watch(world, monkeypatch):
+    def locked(path, show_id=None):
+        raise sqlite3.OperationalError('database is locked')
+    monkeypatch.setattr(kodidb, 'episode_pictures', locked)
+    world.saver.show_opened(7, 1)
+    world.saver.save_opened()
+    assert 'database is locked' in world.log[0] and not world.saver.opened
+
+
+@pytest.mark.parametrize('query, opened', [
+    ({'id': 'series-1', 'season': '3', 'show': '618'}, [(618, 3)]), ({'id': 'series-1', 'season': '3'}, []),
+    ({'season': '3', 'show': '618'}, [])])
+def test_the_season_a_page_lists_is_the_one_opened(monkeypatch, query, opened):
+    seen = []
+    monkeypatch.setattr(commands.episodegaps, 'season_gaps', lambda client, series, season: {'episodes': [], 'request': None})
+    service = SimpleNamespace(client=None, pictures=SimpleNamespace(show_opened=lambda *page: seen.append(page)))
+    assert commands.episode_gaps(service, query) == {'episodes': [], 'request': None}
+    assert seen == opened
+
+
+def test_episodes_read_from_kodis_library(tmp_path):
+    path = str(tmp_path / 'MyVideos131.db')
+    db = sqlite3.connect(path)
+    db.executescript("""
+        CREATE TABLE episode (idEpisode INTEGER PRIMARY KEY, idFile INTEGER, idShow INTEGER, c12 TEXT, c13 TEXT);
+        CREATE TABLE files (idFile INTEGER PRIMARY KEY, playCount INTEGER, lastPlayed TEXT);
+        CREATE TABLE art (media_id INTEGER, media_type TEXT, type TEXT, url TEXT);
+        INSERT INTO episode VALUES (1, 11, 5, '1', '2'), (2, 12, 5, '10', '1'), (3, 13, 6, '1', '1'), (4, 14, 6, '1', '2');
+        INSERT INTO files VALUES (11, 1, '2026-12-01 20:00:00'), (12, NULL, NULL), (13, NULL, NULL), (14, NULL, NULL);
+        INSERT INTO art VALUES (1, 'episode', 'thumb', 'a'), (2, 'episode', 'thumb', 'b'), (3, 'episode', 'thumb', 'c'),
+                               (1, 'movie', 'thumb', 'x'), (1, 'episode', 'fanart', 'x');""")
+    db.commit()
+    db.close()
+    one = [(5, 1, 2, 1, '2026-12-01 20:00:00', 'a'), (5, 10, 1, 0, '', 'b')]
+    assert sorted(kodidb.episode_pictures(path)) == one + [(6, 1, 1, 0, '', 'c')]
+    assert sorted(kodidb.episode_pictures(path, 5)) == one
 
 
 # ----- failures -----

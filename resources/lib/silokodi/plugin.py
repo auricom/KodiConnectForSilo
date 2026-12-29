@@ -1011,7 +1011,7 @@ def season_row(handle, folder):
     series = mapping.content_id_from_path(show.get('file') or '')
     gaps = {'episodes': [], 'request': None}
     if series and season > 0:
-        gaps = ask_service('command/episode_gaps', timeout=5, id=series, season=season)
+        gaps = ask_service('command/episode_gaps', timeout=5, id=series, season=season, show=show_id)
         if gaps.get('error'):
             kodi.log_warning('Missing and upcoming episodes: %s' % gaps['error'])
             gaps = {'episodes': [], 'request': None}

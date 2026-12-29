@@ -176,8 +176,8 @@ pair holds.
   settings open the same choice). Until you choose: rows titled Trending This Week or IMDb Popular.
 - **Playback -> Theme music on show pages** (on by default; Skyline's skin settings turn it off too).
 - **Sync -> Choose libraries** limits which Silo libraries are synced.
-- **Sync -> Save pictures ahead of time** (on by default): films' and shows' posters, logos and backgrounds, while
-  nothing plays.
+- **Sync -> Save pictures ahead of time** (on by default): films' and shows' posters, logos and backgrounds, and the
+  episode pictures each show opens on, while nothing plays. A show's other episodes' follow once you open it.
 - **Playback -> Load YouTube ahead of time** (on by default; with Skyline and the YouTube add-on): its first page is
   kept ready while you're on Home, so its TV screen opens without waiting. Only while the remote is in use, nothing
   plays and YouTube was opened in the last two weeks.
@@ -211,7 +211,8 @@ the file itself).
 
 Silo's artwork URLs are signed and change daily, so Kodi's art table holds stable local addresses
 (`http://127.0.0.1:57578/art/<id>/<kind>`) that the service resolves to Silo's current URL. Kodi caches each
-image once; films' and shows' posters, logos and backgrounds before they're first shown (`pictures.py`).
+image once; films' and shows' posters, logos and backgrounds, and the episodes a show opens on, before
+they're first shown (`pictures.py`).
 
 Only the service refreshes sign-in tokens (Silo rotates refresh tokens); the plugin asks the service over the
 loopback relay to start playback and for everything else (`/play`, `/command/...`). Those two routes need a

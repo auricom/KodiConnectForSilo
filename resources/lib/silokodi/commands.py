@@ -410,9 +410,12 @@ def request(service, query):
 
 
 def episode_gaps(service, query):
-    """A season's missing and upcoming episodes (episodegaps.season_gaps)."""
+    """A season's missing and upcoming episodes (episodegaps.season_gaps), as
+    a show's page lists it: its pictures are saved next (pictures.py)."""
     if not query.get('id') or not str(query.get('season') or '').isdigit():
         return {'episodes': [], 'request': None}
+    if str(query.get('show') or '').isdigit():
+        service.pictures.show_opened(int(query['show']), int(query['season']))
     return episodegaps.season_gaps(service.client, query['id'], int(query['season']))
 
 
