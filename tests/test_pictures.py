@@ -215,9 +215,14 @@ def still(show, season, episode):
 
 def episodes(show, seasons, seen=()):
     """A show's rows as kodidb.episode_pictures gives them. seasons: {season: its
-    episodes}, seen: {(season, episode): (times watched, when)}."""
-    return [(show, season, number) + dict(seen).get((season, number), (0, '')) + (still(show, season, number),)
-            for season, count in seasons.items() for number in range(1, count + 1)]
+    episodes}, seen: {(season, episode): (times watched, when)}, stopped ten
+    minutes in with 0 times."""
+    rows = []
+    for season, count in seasons.items():
+        for number in range(1, count + 1):
+            times, when = dict(seen).get((season, number), (0, ''))
+            rows.append((show, season, number, times, when, 600 if when and not times else 0, still(show, season, number)))
+    return rows
 
 
 def shown(addresses):
@@ -230,21 +235,20 @@ def test_an_unwatched_shows_first_episodes():
     assert shown(a for a, _first in pictures.first_episodes(rows)) == [(1, n) for n in range(1, 6)]
 
 
-def test_where_you_are_and_where_its_page_opens():
-    """Season 3 begun, with an episode of season 1 stopped part way: Continue
-    Watching opens on S3 E2, the show's own page on S1 E1."""
+def test_where_you_are_in_a_show():
+    """Season 3 begun, with an episode of season 1 stopped part way long ago:
+    Continue Watching opens on S3 E2, and so does the show's own page."""
     seen = {(season, n): (1, '2026-12-0%d 20:00:%02d' % (season, n)) for season in (1, 2) for n in range(1, 11)}
     seen.update({(1, 1): (0, '2026-11-01 20:00:00'), (3, 1): (1, '2026-12-28 20:22:53')})
     rows = episodes(618, {1: 10, 3: 10, 5: 10, 2: 10, 4: 10}, seen)  # as Kodi lists them: out of order
-    assert shown(a for a, _first in pictures.first_episodes(rows)) == (
-        [(3, n) for n in range(1, 6)] + [(1, n) for n in range(1, 6)])
+    assert shown(a for a, _first in pictures.first_episodes(rows)) == [(3, n) for n in range(1, 6)]
 
 
 @pytest.mark.parametrize('seen, first', [
     ({(1, 6): (0, '2026-12-28 20:00:00')}, (1, 4)),   # stopped part way: that one, third on the page
     ({(1, 6): (1, '2026-12-28 20:00:00')}, (1, 5)),   # finished: the next
     ({(1, 10): (1, '2026-12-28 20:00:00')}, (2, 1)),  # a season finished: the next one's first
-    ({(2, 10): (1, '2026-12-28 20:00:00')}, (2, 6)),  # nothing after it: the season's last five
+    ({(2, 10): (1, '2026-12-28 20:00:00')}, (1, 1)),  # nothing after it: the first left
     ({(1, 3): (1, ''), (1, 4): (2, '')}, (1, 3))])    # watched with no date: the furthest
 def test_the_place_you_are_at(seen, first):
     rows = episodes(1, {1: 10, 2: 10}, seen)
@@ -271,7 +275,7 @@ def test_a_round_saves_them_after_the_newest_titles(world, monkeypatch):
     for number in (1, 2):
         add(world.db, 'tvshow', number, ('poster',))
     world.episodes = episodes(1, {1: 1}, {(1, 1): (0, '2026-12-01 20:00:00')}) + episodes(2, {1: 9})
-    world.episodes.append((3, 1, 1, 0, '', 'https://elsewhere.example/a.jpg'))  # another source's show
+    world.episodes.append((3, 1, 1, 0, '', 0, 'https://elsewhere.example/a.jpg'))  # another source's show
     world.cached.append(still(2, 1, 1))
     world.saver.round()
     assert world.asked == [address('tvshow:2', 'poster'), still(1, 1, 1), address('tvshow:1', 'poster')] + [
@@ -410,16 +414,23 @@ def test_episodes_read_from_kodis_library(tmp_path):
     db.executescript("""
         CREATE TABLE episode (idEpisode INTEGER PRIMARY KEY, idFile INTEGER, idShow INTEGER, c12 TEXT, c13 TEXT);
         CREATE TABLE files (idFile INTEGER PRIMARY KEY, playCount INTEGER, lastPlayed TEXT);
+        CREATE TABLE bookmark (idFile INTEGER, type INTEGER, timeInSeconds DOUBLE);
         CREATE TABLE art (media_id INTEGER, media_type TEXT, type TEXT, url TEXT);
         INSERT INTO episode VALUES (1, 11, 5, '1', '2'), (2, 12, 5, '10', '1'), (3, 13, 6, '1', '1'), (4, 14, 6, '1', '2');
         INSERT INTO files VALUES (11, 1, '2026-12-01 20:00:00'), (12, NULL, NULL), (13, NULL, NULL), (14, NULL, NULL);
+        INSERT INTO bookmark VALUES (12, 1, 600), (12, 0, 900), (13, 0, 60);
         INSERT INTO art VALUES (1, 'episode', 'thumb', 'a'), (2, 'episode', 'thumb', 'b'), (3, 'episode', 'thumb', 'c'),
                                (1, 'movie', 'thumb', 'x'), (1, 'episode', 'fanart', 'x');""")
     db.commit()
     db.close()
-    one = [(5, 1, 2, 1, '2026-12-01 20:00:00', 'a'), (5, 10, 1, 0, '', 'b')]
-    assert sorted(kodidb.episode_pictures(path)) == one + [(6, 1, 1, 0, '', 'c')]
+    one = [(5, 1, 2, 1, '2026-12-01 20:00:00', 0, 'a'), (5, 10, 1, 0, '', 600, 'b')]
+    assert sorted(kodidb.episode_pictures(path)) == one + [(6, 1, 1, 0, '', 0, 'c')]
     assert sorted(kodidb.episode_pictures(path, 5)) == one
+    # A show's page asks for its episodes alone, with a picture or not.
+    assert kodidb.show_episodes(path, 5) == [
+        {'season': 1, 'episode': 2, 'playcount': 1, 'lastplayed': '2026-12-01 20:00:00', 'resume': {'position': 0}},
+        {'season': 10, 'episode': 1, 'playcount': 0, 'lastplayed': '', 'resume': {'position': 600}}]
+    assert [e['episode'] for e in kodidb.show_episodes(path, 6)] == [1, 2]
 
 
 # ----- failures -----

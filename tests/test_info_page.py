@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """A library title's info page as the plugin opens it (plugin.info)."""
-from resources.lib.silokodi import infotrail, plugin
+import sqlite3
+
+from resources.lib.silokodi import infotrail, kodidb, plugin, shuffle
 
 FILM = {'movieid': 3, 'title': '1917', 'director': ['Sam Mendes'], 'studio': ['DreamWorks Pictures'],
         'premiered': '2019-12-25', 'setid': 7, 'set': 'Mendes', 'cast': [], 'file': 'plugin://x/?content_id=movie-1'}
@@ -90,15 +92,32 @@ def test_a_season_says_whether_it_has_missing_or_upcoming_episodes(monkeypatch):
     assert not props and len(asked) == 4 and ended == [True] * 5
 
 
-def test_a_show_opens_on_its_first_unwatched_episode(monkeypatch):
-    asked, found = [], [{'episodeid': 9, 'season': 3, 'episode': 2}]
-    monkeypatch.setattr(plugin.kodi, 'jsonrpc', lambda method, **params: asked.append((method, params)) or {'episodes': list(found)})
-    assert plugin.next_episode(41) == ('videodb://tvshows/titles/41/3/?tvshowid=41', '2')
-    method, params = asked[0]
-    assert method == 'VideoLibrary.GetEpisodes' and params['tvshowid'] == 41 and params['limits']['end'] == 1
-    assert {'field': 'season', 'operator': 'greaterthan', 'value': '0'} in params['filter']['and']  # Specials aside
-    del found[:]
-    assert plugin.next_episode(41) == ('', '')  # every episode watched: its first season
+def test_a_show_opens_where_you_are_in_it(monkeypatch):
+    """Its page gets that season and episode, and the place just before it."""
+    def seen(season, number, playcount=0):
+        return {'season': season, 'episode': number, 'playcount': playcount, 'lastplayed': '', 'resume': {'position': 0}}
+    show = [seen(1, 1), seen(3, 1, 1), seen(3, 2), seen(4, 0), seen(4, 1)]
+    monkeypatch.setattr(plugin.kodi, 'database_dir', lambda: '/db')
+    monkeypatch.setattr(kodidb, 'find_video_db', lambda folder: (folder + '/MyVideos131.db', 131))
+    monkeypatch.setattr(kodidb, 'show_episodes', lambda path, show_id: list(show) if (path, show_id) == ('/db/MyVideos131.db', 41) else [])
+    there = {'silo.season_path': 'videodb://tvshows/titles/41/3/?tvshowid=41', 'silo.next_episode': '2',
+             'silo.after_season': '3', 'silo.after_episode': '1'}
+    assert plugin.next_episode(41) == there
+    show[2]['playcount'] = 1  # then a season that starts at episode 0: after the season before
+    assert plugin.next_episode(41) == {'silo.season_path': 'videodb://tvshows/titles/41/4/?tvshowid=41', 'silo.next_episode': '',
+                                       'silo.after_season': '3', 'silo.after_episode': '9999'}
+    del show[2:]
+    show[0]['playcount'] = 1
+    assert plugin.next_episode(41) == {}  # every episode watched: its first season
+
+    def locked(path, show_id):
+        raise sqlite3.OperationalError('database is locked')
+    monkeypatch.setattr(kodidb, 'show_episodes', locked)  # Kodi is asked instead
+    asked = []
+    monkeypatch.setattr(plugin.kodi, 'jsonrpc', lambda method, **params: asked.append((method, params)) or {
+        'episodes': [seen(3, 1, 1), seen(3, 2)]})
+    assert plugin.next_episode(41) == there
+    assert asked == [('VideoLibrary.GetEpisodes', {'tvshowid': 41, 'properties': shuffle.EPISODE_FIELDS})]
 
 
 def test_a_page_opened_before_silo_answered_leaves_those_rows_to_the_skin(monkeypatch, tmp_path):

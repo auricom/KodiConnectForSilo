@@ -18,6 +18,7 @@ import random
 from . import kodi
 
 FIELDS = ['playcount', 'title']
+EPISODE_FIELDS = ['season', 'episode', 'playcount', 'lastplayed', 'resume']  # what next_episode reads
 
 
 def pick(items, rand=random):
@@ -28,9 +29,22 @@ def pick(items, rand=random):
 
 
 def next_episode(episodes):
-    """A show's next episode: the first unwatched in order, specials aside."""
-    ordered = sorted((e for e in episodes if e.get('season')), key=lambda e: (e['season'], e['episode']))
-    return next((e for e in ordered if not e.get('playcount')), None)
+    """A show's next episode (episodes: EPISODE_FIELDS of each), as Silo's
+    Continue Watching has it, specials aside: the one you stopped part way if
+    that's what you watched last, else the first unwatched after the last you
+    finished (of several marked at once, the furthest). With none after it, or
+    nothing watched yet, the first unwatched; None when all are watched."""
+    def place(episode):
+        return episode['season'], episode['episode']
+    ordered = sorted((e for e in episodes if e.get('season')), key=place)
+    left = [e for e in ordered if not e.get('playcount')]
+    seen = [e for e in ordered if e.get('playcount') or (e.get('resume') or {}).get('position')]
+    if left and seen:
+        last = max(seen, key=lambda e: (e.get('lastplayed') or '', place(e)))
+        if not last.get('playcount'):
+            return last
+        left = [e for e in left if place(e) > place(last)] or left
+    return left[0] if left else None
 
 
 def show_next(episodes):
@@ -64,7 +78,7 @@ def from_titles(titles, rand=random):
     if chosen['kind'] == 'movie':
         return {'movieid': chosen['id']}
     episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=chosen['id'],
-                             properties=FIELDS + ['season', 'episode']) or {}).get('episodes') or []
+                             properties=EPISODE_FIELDS) or {}).get('episodes') or []
     episode = next_episode(episodes) or pick([e for e in episodes if e.get('season')], rand)
     return {'episodeid': episode['episodeid']} if episode else None
 
@@ -92,7 +106,7 @@ def choose(scope, item_id=None, rand=random):
         rand.shuffle(started)
         for show in started[:5]:  # a show whose unwatched episodes are all specials: the next one
             episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show['tvshowid'],
-                                     properties=FIELDS + ['season', 'episode']) or {}).get('episodes') or []
+                                     properties=EPISODE_FIELDS) or {}).get('episodes') or []
             episode = next_episode(episodes)
             if episode:
                 return {'episodeid': episode['episodeid']}

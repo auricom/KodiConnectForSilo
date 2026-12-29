@@ -117,12 +117,17 @@ def test_marking_a_show_writes_only_the_episodes_that_change_and_clears_resume_p
             return {'episodes': episodes}
         written.append((params['episodeid'], params['playcount'], params['resume']))
     monkeypatch.setattr(kodi, 'jsonrpc', jsonrpc)
+    props = {}
+    monkeypatch.setattr(plugin.xbmcgui.Window, 'setProperty', lambda self, key, value: props.__setitem__(key, value),
+                        raising=False)
     plugin.mark('tvshow', '5', 'watched')
+    assert props == {'silo.marked': 'watched'}
     assert written == [(2, 1, {'position': 0, 'total': 0}), (3, 1, {'position': 0, 'total': 0}),
                        (4, 1, {'position': 0, 'total': 0})]  # the first was watched already: its count stays
     del written[:]
     plugin.mark('tvshow', '5', 'unwatched')
     assert [w[:2] for w in written] == [(1, 0), (2, 0), (4, 0)]
+    assert props == {'silo.marked': 'unwatched', 'silo.from_start': '9999'}  # its page's next one: the first again
 
 
 def test_a_shows_page_finds_its_silo_id_in_the_details_it_already_has(monkeypatch):

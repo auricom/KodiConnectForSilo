@@ -32,14 +32,40 @@ def now():
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
+# An episode's season, number, times watched, last watched and seconds in where
+# it was stopped, as shuffle.next_episode reads them.
+WATCHED_SQL = ("CAST(episode.c12 AS INTEGER), CAST(episode.c13 AS INTEGER), COALESCE(files.playCount, 0), "
+               "COALESCE(files.lastPlayed, ''), COALESCE((SELECT MAX(timeInSeconds) FROM bookmark "
+               "WHERE bookmark.idFile = files.idFile AND bookmark.type = 1), 0)")
+
+
+def watched_state(row):
+    """A row of WATCHED_SQL as Kodi's JSON-RPC would give the episode."""
+    season, number, playcount, last_played, position = row
+    return {'season': season, 'episode': number, 'playcount': playcount, 'lastplayed': last_played,
+            'resume': {'position': position}}
+
+
+def show_episodes(path, show_id):
+    """A show's episodes as watched_state has them: read only. A long show's
+    take Kodi's JSON-RPC over a tenth of a second, and its page is waiting."""
+    connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=1)
+    try:
+        return [watched_state(row) for row in connection.execute(
+            'SELECT ' + WATCHED_SQL + ' FROM episode JOIN files ON files.idFile = episode.idFile '
+            'WHERE episode.idShow = ?', (int(show_id),))]
+    finally:
+        connection.close()
+
+
 def episode_pictures(path, show_id=None):
-    """[(show's id, season, episode, times watched, last watched, its picture's
-    address)] of every episode with a picture, or of one show's: read only."""
+    """[(show's id, season, episode, times watched, last watched, seconds in,
+    its picture's address)] of every episode with a picture, or of one show's:
+    read only."""
     connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)
     try:
         return connection.execute(
-            'SELECT episode.idShow, CAST(episode.c12 AS INTEGER), CAST(episode.c13 AS INTEGER), '
-            "COALESCE(files.playCount, 0), COALESCE(files.lastPlayed, ''), art.url "
+            'SELECT episode.idShow, ' + WATCHED_SQL + ', art.url '
             'FROM episode JOIN files ON files.idFile = episode.idFile '
             "JOIN art ON art.media_id = episode.idEpisode AND art.media_type = 'episode' AND art.type = 'thumb'"
             + (' WHERE episode.idShow = ?' if show_id else ''), (int(show_id),) if show_id else ()).fetchall()

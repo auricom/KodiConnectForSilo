@@ -1232,6 +1232,10 @@ def mark(kind, dbid, action, say=''):
         return kodi.jsonrpc('Player.Open', item={key: dbid}, options={'resume': False})
     count = 0 if action == 'unwatched' else 1
     if kind == 'tvshow':
+        if not count:
+            # Its open page looks for the next episode from where you were
+            # (next_episode): now from the first (a season under this one).
+            xbmcgui.Window(12003).setProperty('silo.from_start', '9999')
         # Its episodes lose their resume points too, as a film or an episode does
         # below. Only those that change are written: each write is a library
         # update the service acts on (Home's rows, Silo's watched state).
@@ -1272,13 +1276,23 @@ def info_back(base):
 
 
 def next_episode(show_id):
-    """A show's first unwatched episode, Specials aside: its season, as Kodi's
-    own list of the seasons names it, and its number; ('', '') with none."""
-    found = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, properties=['season', 'episode'], limits={'start': 0, 'end': 1},
-                          filter={'and': [{'field': 'playcount', 'operator': 'is', 'value': '0'},
-                                          {'field': 'season', 'operator': 'greaterthan', 'value': '0'}]},
-                          sort={'method': 'episode', 'order': 'ascending'}) or {}).get('episodes') or []
-    return (mapping.season_path(show_id, found[0].get('season')), str(found[0].get('episode') or '')) if found else ('', '')
+    """What a show's page needs to open on its next episode (shuffle.next_episode):
+    its season, as Kodi's own list of the seasons names it, its number, and the
+    place just before it, from where the page lists the next one itself, so that
+    it moves on as episodes are watched. {} with every one watched."""
+    from . import kodidb, shuffle
+    try:
+        episodes = kodidb.show_episodes(kodidb.find_video_db(kodi.database_dir())[0], show_id)
+    except Exception as error:  # Kodi is writing to it, or it's elsewhere: ask Kodi
+        kodi.log('Kodi\'s database not read for a show\'s next episode: %s' % error)
+        episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=show_id, properties=shuffle.EPISODE_FIELDS)
+                    or {}).get('episodes') or []
+    found = shuffle.next_episode(episodes)
+    if not found:
+        return {}
+    season, number = found['season'], found['episode']
+    return {'silo.season_path': mapping.season_path(show_id, season), 'silo.next_episode': str(number or ''),
+            'silo.after_season': str(season if number else season - 1), 'silo.after_episode': str(number - 1 if number else 9999)}
 
 
 def info(kind, dbid, how='fresh', restore=None):
@@ -1307,9 +1321,7 @@ def info(kind, dbid, how='fresh', restore=None):
             content_id = mapping.content_id_from_path(details.get('file') or '')
         if kind == 'tvshow':
             # The season and episode its page opens on, known before it does (an episode's: mapping.py).
-            season, number = next_episode(int(dbid))
-            listitem.setProperty('silo.season_path', season)
-            listitem.setProperty('silo.next_episode', number)
+            listitem.setProperties(next_episode(int(dbid)))
         if content_id:
             # A toggle on an earlier page doesn't carry over to this one. Before
             # asking: the service tells the open page through these what has changed.
@@ -1340,7 +1352,8 @@ def info(kind, dbid, how='fresh', restore=None):
         info_lists(listitem, home_cards.cast_entries(details.get('cast')),
                    None if videos is None else home_cards.video_entries(videos),
                    None if also is None else home_cards.also_in_entries(also))
-        xbmcgui.Window(12003).clearProperty('silo.marked')
+        for name in ('silo.marked', 'silo.from_start'):
+            xbmcgui.Window(12003).clearProperty(name)
         infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore, token)
         closed = threading.Event()
         if kind != 'movie':
@@ -1426,7 +1439,7 @@ def play_item(kind, dbid):
         return
     if kind == 'tvshow':
         episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=int(dbid),
-                                 properties=['playcount', 'season', 'episode']) or {}).get('episodes') or []
+                                 properties=shuffle.EPISODE_FIELDS) or {}).get('episodes') or []
         episode = shuffle.show_next(episodes)
         if not episode:
             return kodi.notify(kodi.string(30211))
@@ -1533,7 +1546,7 @@ def next_episode_file(tvshowid):
     of only specials)."""
     from . import shuffle
     episodes = (kodi.jsonrpc('VideoLibrary.GetEpisodes', tvshowid=int(tvshowid),
-                             properties=['file', 'playcount', 'season', 'episode'],
+                             properties=['file'] + shuffle.EPISODE_FIELDS,
                              sort={'method': 'episode', 'order': 'ascending'}) or {}).get('episodes') or []
     found = shuffle.show_next(episodes) or (episodes[0] if episodes else {})
     return found.get('file') or ''

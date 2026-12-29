@@ -10,9 +10,9 @@ library scan does for the titles it adds.
 
 An episode's picture came last of all, after the cast's. A library has tens of
 thousands, most never looked at, so a show's are the few its pages open on:
-round its first unwatched episode (its own page) and round where you are in it
-(an episode's page from Continue Watching). Once a show is opened, that
-season's others and the first of each other season's follow.
+round where you are in it (its own page, and an episode's from Continue
+Watching). Once a show is opened, that season's others and the first of each
+other season's follow.
 
 One picture at a time, never while something plays. The newest titles' and
 those of the shows you're watching are saved at once; the rest of the library
@@ -29,11 +29,11 @@ from urllib.parse import quote
 import xbmc
 import xbmcvfs
 
-from . import keymap, kodi, kodidb, mapping
+from . import keymap, kodi, kodidb, mapping, shuffle
 
 KINDS = ('poster', 'clearlogo', 'fanart')  # in the order they're saved: what a page shows first
 NEWEST = 40  # films, and shows, whose pictures don't wait for the remote to rest: about what their first rows hold
-FEW = 5  # episodes' pictures saved for each place a show opens on: a page shows three and the edge of a fourth
+FEW = 5  # episodes' pictures saved where a show's page opens: a page shows three and the edge of a fourth
 BEFORE = 2  # of them before the episode it opens on, which a page puts third at most
 PAGES = 3  # opened seasons remembered until their pictures are saved, the last opened first
 MOST = 60  # of an opened season's pictures: a daily show's can have hundreds
@@ -65,18 +65,12 @@ def wanted(titles, port, trimmed):
 
 
 def opens_on(episodes):
-    """Where a show's pages open, as places in its episodes (kodidb.
-    episode_pictures' rows, in order): the one you're on, then the first
-    unwatched one, which its own page opens on."""
-    regular = [k for k, row in enumerate(episodes) if row[1] > 0] or list(range(len(episodes)))
-    seen = [k for k in regular if episodes[k][3] or episodes[k][4]]
-    places = []
-    if seen:
-        # The one last watched, or, once it's finished, the one after it.
-        last = max(seen, key=lambda k: (episodes[k][4], k))
-        places.append(last + 1 if episodes[last][3] and last + 1 in regular else last)
-    first = next((k for k in regular if not episodes[k][3]), regular[0])
-    return places + [first] if first not in places else places
+    """Where a show's page opens, as a place in its episodes (kodidb.
+    episode_pictures' rows, in order): the next one to watch, else its first."""
+    states = [kodidb.watched_state(row[1:6]) for row in episodes]
+    following = shuffle.show_next(states)
+    return next((k for k, state in enumerate(states)
+                 if following and (state['season'], state['episode']) == (following['season'], following['episode'])), 0)
 
 
 def around(episodes, place, count=FEW):
@@ -84,7 +78,7 @@ def around(episodes, place, count=FEW):
     its season's only, count of them, in order."""
     season = [k for k, row in enumerate(episodes) if row[1] == episodes[place][1]]
     start = max(0, min(place - season[0] - BEFORE, len(season) - count))
-    return [episodes[k][5] for k in season[start:start + count]]
+    return [episodes[k][6] for k in season[start:start + count]]
 
 
 def by_show(rows):
@@ -99,9 +93,8 @@ def first_episodes(rows):
     order = sorted(shows, key=lambda show: (max(row[4] for row in shows[show]), show), reverse=True)
     found = {}
     for number, show in enumerate(order):
-        for place in opens_on(shows[show]):
-            for address in around(shows[show], place):
-                found.setdefault(address, number < NEWEST)
+        for address in around(shows[show], opens_on(shows[show])):
+            found.setdefault(address, number < NEWEST)
     return list(found.items())
 
 
@@ -114,7 +107,7 @@ def opened_episodes(rows, season):
                                     groupby(sorted(rows), key=lambda row: row[1])),
                                    key=lambda one: (one[0] != season, one[0])):
         if number == season:
-            place = opens_on(episodes)[0]
+            place = opens_on(episodes)
             found += around(episodes, place) + around(episodes, place, MOST)
         else:
             found += around(episodes, 0)
@@ -209,7 +202,7 @@ class Pictures(object):
         """Every episode's row in Kodi's library (or one show's) whose picture is Silo's."""
         path = kodidb.find_video_db(kodi.database_dir())[0]
         ours = mapping.art_prefix(self.port)
-        return [row for row in kodidb.episode_pictures(path, show_id) if row[5].startswith(ours)] if path else []
+        return [row for row in kodidb.episode_pictures(path, show_id) if row[6].startswith(ours)] if path else []
 
     def lacking(self, addresses, prefix):
         """Those of these addresses, which all start with prefix, that Kodi
