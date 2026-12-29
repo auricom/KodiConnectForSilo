@@ -1348,8 +1348,12 @@ def test_marking_unwatched_right_after_playback_reaches_silo(monkeypatch):
 
         def set_state(self, content_id, state):
             pass
+
+        def meta(self, key):
+            return None
     service = service_module.Service.__new__(service_module.Service)
     service.client, service.db = Client(), Db()
+    service.marks = service_module.Marks(service.client, service.db, lambda: 'p1')
     service.recently_played = {'episode-1': service_module.time.time()}   # it just finished playing
     service.kodi_updated({'item': {'type': 'episode', 'id': 7}, 'playcount': 1})
     assert calls == []                      # Kodi's own "watched" after playback
@@ -1607,6 +1611,7 @@ def test_a_full_resync_drops_silos_cached_images_and_shows_progress(monkeypatch)
     service.playing = lambda: False
     service.pictures = type('Pictures', (), {'look_again': lambda self: None})()
     service.run_sync = lambda show=False: synced.append(show)
+    service.marks = type('Marks', (), {'send': lambda self: None})()
     service.do('fullsync')
     assert calls[0] == ('Textures.GetTextures', {'properties': ['url'], 'filter': {
         'field': 'url', 'operator': 'startswith', 'value': 'http://127.0.0.1:57578/art/'}})
@@ -1640,6 +1645,7 @@ def test_removing_everything_adds_it_back_at_once_with_fresh_images(monkeypatch)
     service.port = 57578
     service.pictures = type('Pictures', (), {'look_again': lambda self: None})()
     service.enqueue = queued.append
+    service.marks = type('Marks', (), {'send': lambda self: None})()
     service.do('reset')
     assert removed == ['1', '2'] and cleared == [True]
     assert calls == ['Textures.GetTextures'] and queued == ['sync']

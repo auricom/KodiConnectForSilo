@@ -933,3 +933,7 @@ msgstr ""
 msgctxt "#30352"
 msgid "With the Skyline skin and the YouTube add-on: keeps YouTube's first page ready while you're on Home, so its TV screen opens without waiting. YouTube is asked for it every ten minutes at most, only while the remote is in use, nothing is playing and you've opened YouTube in the last two weeks."
 msgstr ""
+
+msgctxt "#30353"
+msgid "The server is taking too long to answer. Try again in a moment."
+msgstr ""

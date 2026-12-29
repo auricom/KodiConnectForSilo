@@ -144,5 +144,5 @@ def test_no_proper_answer_is_a_service_that_is_away(ask, sent):
 def test_a_service_that_takes_too_long_is_given_up_on(ask):
     server = socket.create_server(('127.0.0.1', 0))
     ask.port = server.getsockname()[1]
-    assert serviceclient.ask_service('command/page', timeout=0.05) == {'error': '30120'}
+    assert serviceclient.ask_service('command/page', timeout=0.05) == {'error': '30353'}
     server.close()

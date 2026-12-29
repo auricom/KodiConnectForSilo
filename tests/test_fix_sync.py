@@ -345,7 +345,8 @@ def test_the_services_event_tasks_leave_excluded_libraries_out(open_kodi, tmp_pa
     service = service_module.Service.__new__(service_module.Service)
     excluded = ['1']
     service.__dict__.update(store=type('Store', (), {'signed_in': True})(), syncer=syncer, deferred=[],
-                            tasks=queue.PriorityQueue(), playing=lambda: False, excluded=lambda: excluded)
+                            tasks=queue.PriorityQueue(), playing=lambda: False, excluded=lambda: excluded,
+                            marks=type('Marks', (), {'send': lambda self: None})())
     service.do(('item', 'movie-1', '1'))
     service.do(('library', '1'))
     assert query('SELECT COUNT(*) FROM movie') == [(0,)]

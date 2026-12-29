@@ -134,7 +134,7 @@ def run(argv):
     if mode == 'widget':
         return widget(handle, params.get('section') or 'continue_watching', params.get('library'),
                       params.get('collection'), params.get('title'), raw_tail(argv, 'exclude_show'),
-                      params.get('person'), params.get('type'))
+                      params.get('person'), params.get('type'), address=base + argv[2] if params.get('collection') else '')
     if mode == 'recent_channels':
         return recent_channels(base, handle)
     if mode == 'channel_step':
@@ -754,12 +754,14 @@ def raw_tail(argv, key):
     return unquote(query.split(key + '=', 1)[1])
 
 
-def widget(handle, section, library=None, collection=None, title=None, exclude_show='', person=None, kind=None):
+def widget(handle, section, library=None, collection=None, title=None, exclude_show='', person=None, kind=None, address=''):
     """A Silo row (a home row, Continue Watching by default, a library's own
     row, or one of its collections) for a skin widget, as the matching Kodi
     library items so art, resume and play behave as usual. exclude_show
     leaves out a show's episodes (Up Next's row skips the show it offers).
-    person lists a person's titles (kind: movie, series or both)."""
+    person lists a person's titles (kind: movie, series or both). address:
+    a collection's own, which its titles then carry: Kodi shows a list's old
+    items until its new ones are in, and a skin can tell them apart by it."""
     query = {'section': section}
     if person:
         query.update(person=person, type=kind or '')
@@ -787,6 +789,8 @@ def widget(handle, section, library=None, collection=None, title=None, exclude_s
             if exclude_show and listitem.getVideoInfoTag().getTVShowTitle() == exclude_show:
                 continue
             listitem.setProperty('silo.tint', entry.get('tint') or '')
+            if address:
+                listitem.setProperty('silo.collection.path', address)
             if entry.get('next') and not listitem.getProperty('silo.left'):
                 listitem.setProperty('silo.left', home_cards.NEXT_EPISODE)
             if entry.get('dismiss'):

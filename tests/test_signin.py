@@ -2,7 +2,11 @@
 import socket
 import struct
 
-from resources.lib.silokodi import discovery, pairing
+import pytest
+import requests
+
+from resources.lib.silokodi import auth, discovery, pairing
+from resources.lib.silokodi.store import Store
 
 
 def _name(name):
@@ -141,3 +145,98 @@ def test_a_failed_sign_in_is_reported_to_the_phone():
     assert receiver.signed_in is None
     tv.close()
     phone.close()
+
+
+# ----- a sign-in that fails leaves the one there was -----
+
+TOKENS = {'access_token': 'new', 'refresh_token': 'new-r', 'expires_in': 900, 'user': {'id': 'u2', 'username': 'two'}}
+
+
+class _Silo(object):
+    """A SiloClient whose server answers as told."""
+    answer = None  # what device_start raises, or the poll's answer
+
+    def __init__(self, store, *args, **kwargs):
+        self.store, self.asked = store, []
+        _Silo.last = self
+
+    @property
+    def server_url(self):
+        return self.store.get('server_url')
+
+    def device_start(self):
+        self.asked.append(self.server_url)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return {'device_code': 'd', 'user_code': '12345678', 'interval': 0, 'expires_in': 60}
+
+    def device_poll(self, code):
+        return self.answer
+
+    def device_cancel(self, code):
+        pass
+
+    def save_tokens(self, tokens):
+        self.store.update(access_token=tokens['access_token'], refresh_token=tokens['refresh_token'], access_expires_at=1)
+
+    def profiles(self):
+        assert self.store.get('access_token') == 'new'
+        return [{'id': 'p2', 'name': 'Two'}]
+
+
+@pytest.fixture
+def signing_in(monkeypatch):
+    monkeypatch.setattr(auth, 'SiloClient', _Silo)
+    monkeypatch.setattr(auth.discovery, 'servers', lambda: [])
+    monkeypatch.setattr(auth, 'choose_server', lambda found: 'type')
+    monkeypatch.setattr(auth, 'ask_server', lambda store: 'https://other.example')
+    monkeypatch.setattr(auth.kodi, 'string', lambda number: '%s %s')
+    monkeypatch.setattr(auth.xbmc, 'Monitor', type('Monitor', (), {'waitForAbort': lambda self, seconds=0: False}))
+    monkeypatch.setattr(auth.xbmcgui, 'DialogProgress', type('Dialog', (), {
+        'create': lambda *a: None, 'update': lambda *a: None, 'close': lambda *a: None, 'iscanceled': lambda self: False}))
+
+
+def test_a_failed_sign_in_leaves_the_working_one_alone(signing_in, tmp_path):
+    store = Store(str(tmp_path))
+    store.update(server_url='https://silo.example', access_token='a', refresh_token='r', profile_id='p1')
+    before = dict(store._data)
+    for answer in (requests.ConnectionError('no answer'), {'status': 'denied'}, {'status': 'expired'}):
+        _Silo.answer = answer
+        assert not auth.sign_in(store)
+        assert _Silo.last.asked == ['https://other.example']
+        assert Store(str(tmp_path))._data == before == store._data
+
+
+def test_a_sign_in_silo_approves_replaces_the_old_one(signing_in, tmp_path):
+    store = Store(str(tmp_path))
+    store.update(server_url='https://silo.example', access_token='a', refresh_token='r', profile_id='p1')
+    _Silo.answer = {'status': 'approved', 'tokens': TOKENS}
+    assert auth.sign_in(store)
+    kept = Store(str(tmp_path))
+    assert [kept.get(key) for key in ('server_url', 'access_token', 'refresh_token', 'user_id', 'profile_id')] == \
+        ['https://other.example', 'new', 'new-r', 'u2', 'p2']
+
+
+def test_the_services_fresh_tokens_survive_a_failed_sign_in(signing_in, tmp_path):
+    store = Store(str(tmp_path))
+    store.update(server_url='https://silo.example', access_token='a', refresh_token='r', profile_id='p1')
+    service = Store(str(tmp_path))
+    service.update(access_token='fresh', refresh_token='fresh-r')  # while the viewer typed
+    store._mtime = 0  # whatever the disk's clock makes of two writes at once
+    _Silo.answer = requests.ConnectionError('no answer')
+    assert not auth.sign_in(store)
+    assert Store(str(tmp_path)).get('refresh_token') == 'fresh-r'
+
+
+def test_a_first_address_that_fails_is_offered_again(signing_in, tmp_path, monkeypatch):
+    store = Store(str(tmp_path))
+    _Silo.answer = requests.ConnectionError('no answer')
+    assert not auth.sign_in(store)
+    monkeypatch.undo()
+    offered = []
+    monkeypatch.setattr(auth.xbmcgui, 'Dialog', type('Dialog', (), {
+        'input': lambda self, heading, text: offered.append(text) or ''}))
+    kept = Store(str(tmp_path))
+    assert auth.ask_server(kept) is None and offered == ['https://other.example']
+    assert kept.get('server_url') is None and kept.get('device_id') == store.get('device_id')
+

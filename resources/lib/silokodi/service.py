@@ -22,6 +22,7 @@ import xbmcgui
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
 from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
+from .watchmarks import Marks
 from . import api
 from .api import ApiError, SignedOut, SiloClient
 from .events import Debouncer, EventListener
@@ -63,6 +64,8 @@ COMING_DAYS = 14
 
 # Tasks the worker takes before the others queued (see Service.tasks).
 URGENT_TASKS = ('homecards',)
+# Tasks that read Silo's watch states: it's told the marks it missed first (watchmarks.py).
+READS_STATES = ('sync', 'fullsync', 'library', 'item', 'state', 'progress', 'reset')
 # Silo's routes for a playback session's media, which the relay's /media
 # passes on with this device's sign-in: the session's id is the whole path
 # segment after one of them (media_allowed).
@@ -212,6 +215,7 @@ class Player(xbmc.Player):
         self.theme_playing = self.service.theme.owns(playing)
         if self.theme_playing:
             return
+        self.service.playback.on_opening()
         # Anything else starting (a film over a theme tune's page): Kodi's volume as it was.
         self.service.theme.restore_volume()
         # A Live TV channel starting: Kodi shows its banner for Display channel
@@ -247,6 +251,7 @@ class Player(xbmc.Player):
             pass
 
     def onAVStarted(self):
+        playing_file = ''
         try:
             playing_file = self.getPlayingFile()
             self.service.cameras.av_started(playing_file)
@@ -254,7 +259,7 @@ class Player(xbmc.Player):
             catchmeup.started(playing_file, self.service.later)
         except RuntimeError:
             pass
-        session = self.service.playback.on_started()
+        session = self.service.playback.on_started(playing_file)
         if session:
             self.last_time = None
             self.service.recently_played[session.content_id] = time.time()
@@ -499,6 +504,8 @@ class Service(object):
             kodi.log_warning('The saved library was damaged (%s): set aside, rebuilding it from Silo' % self.db.damaged)
         if self.store.recovered:
             kodi.log_warning('The sign-in record was unreadable: restored from its last-good copy')
+        # What the viewer marks watched or unwatched in Kodi, kept while Silo is away.
+        self.marks = Marks(self.client, self.db, lambda: self.store.get('profile_id'))
         self.port = kodi.setting_int('relay_port') or DEFAULT_PORT
         self.syncer = Syncer(self.client, self.db, self.open_kodi, self.port, log=kodi.log,
                              should_stop=self.monitor.abortRequested, progress=self.sync_progress,
@@ -1022,6 +1029,8 @@ class Service(object):
             if task not in self.deferred:
                 self.deferred.append(task)
             return
+        if kind in READS_STATES:
+            self.marks.send()
         if kind in ('sync', 'fullsync'):
             if kind == 'fullsync':
                 self.db.forget_fingerprints()
@@ -1295,19 +1304,13 @@ class Service(object):
         watched = int(data['playcount'] or 0) > 0
         # Kodi marks a title it has just played watched itself; it never marks
         # one unwatched, so that is always the viewer (and must reach Silo).
+        state = '1' if watched else '0'
         if watched and time.time() - self.recently_played.get(content_id, 0) < ECHO_WINDOW:
-            return
-        if row['state'] == ('1' if watched else '0'):
-            return  # Kodi is only repeating what we wrote
-        try:
-            if watched:
-                self.client.mark_watched(content_id)
-            else:
-                self.client.mark_unwatched(content_id)
-            self.db.set_state(content_id, '1' if watched else '0')
-            kodi.log('Marked %s %s on Silo' % (content_id, 'watched' if watched else 'unwatched'))
-        except (ApiError, requests.RequestException) as error:
-            kodi.log_warning('Could not update watched state on Silo: %s' % described(error))
+            self.marks.same(content_id, state)
+        elif row['state'] == state:
+            self.marks.same(content_id, state)  # Kodi is only repeating what we wrote
+        else:
+            self.marks.mark(content_id, state)
 
     # ----- relay callbacks -----
 

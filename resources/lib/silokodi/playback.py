@@ -199,6 +199,8 @@ class Session(object):
         self.position = 0.0
         self.paused = False
         self.stopped = False
+        self.address = ''  # what Kodi was given to open (PlaybackManager.on_started)
+        self.opened = False  # Kodi has begun opening it (PlaybackManager.on_opening)
         # Silo ended it while it was paused too long (PAUSED_TIMEOUT): it is
         # played again from where it was left once Kodi resumes.
         self.expired = False
@@ -336,6 +338,17 @@ class DirectSession(Session):
             # again; the manager keeps the place and sends it later.
             raise NotSent('Silo was not answering')
         self.send(write)
+
+
+# Kodi's own addresses for what it was given: a library title's, a disc's title.
+OWN_ADDRESSES = ('plugin://', 'bluray://', 'dvd://', 'udf://', 'iso9660://')
+
+
+def is_playing(session, playing):
+    """Whether playing, the file Kodi says it plays, is session's: the
+    address it was handed. Not known, or one of Kodi's own: taken as its."""
+    return (not playing or not session.address or session.address in playing
+            or playing.startswith(OWN_ADDRESSES))
 
 
 class PlaybackManager(object):
@@ -492,7 +505,6 @@ class PlaybackManager(object):
         session.resume_to = resume_to
         self._describe(session, item, self._played_version(item, plan, version),
                        original=plan.get('delivery') == 'original_http')
-        self._hold(session)
         timeline = plan.get('timeline') or {}
         # Text sidecars: the file's own and ones downloaded through Silo (its apps' or this add-on's).
         # Each is named for Kodi (subtitleprefs.sidecar_name): a bare link has no language or forced flag.
@@ -501,9 +513,11 @@ class PlaybackManager(object):
                      if entry.get('source') in ('external', 'downloaded') and entry.get('url')
                      and entry.get('codec') in subtitleprefs.SIDECAR_EXTENSIONS]
         session.subtitles = subtitles  # in the order Kodi adds them, after the file's own tracks
+        session.address = self.media_url(self.client.url(stream['url']))
+        self._hold(session)
         self.log('Playing %s as %s' % (content_id, plan.get('delivery')))
         return {
-            'url': self.media_url(self.client.url(stream['url'])),
+            'url': session.address,
             'mime_type': stream.get('mime_type') or '',
             'hls': plan.get('delivery') in HLS_DELIVERIES,
             # Where the stream starts relative to the title, for a converted stream.
@@ -572,6 +586,7 @@ class PlaybackManager(object):
         session = DirectSession(self.client, content_id, version['file_id'],
                                 version.get('duration') or mapping.runtime_seconds(item))
         session.resume_to = resume_to
+        session.address = path
         self._describe(session, item, version, original=True)
         self._hold(session)
         self.log('Playing %s directly from %s' % (content_id, without_login(path)))
@@ -637,11 +652,22 @@ class PlaybackManager(object):
 
     # ----- driven by the service's xbmc.Player -----
 
-    def on_started(self):
+    def on_opening(self):
+        """Kodi begins opening something: the held title, if there is one."""
+        with self._lock:
+            if self.pending:
+                self.pending.opened = True
+
+    def on_started(self, playing=''):
+        """Kodi shows playing (its file's address): the held title from now
+        on, if it's that. Anything else (a channel, a theme tune) leaves the
+        held title waiting, and is never reported to Silo as it."""
         with self._lock:
             if self.active:
                 self._safe_stop(self.active)
-            self.active, self.pending = self.pending, None
+            self.active = None
+            if self.pending and is_playing(self.pending, playing):
+                self.active, self.pending = self.pending, None
             self._remember()
         return self.active
 
@@ -670,10 +696,20 @@ class PlaybackManager(object):
                 self.log('Progress report failed: %s' % error)
 
     def on_stopped(self, player_seconds=None):
+        """Kodi stopped. A held title it had begun to open never played: Kodi
+        couldn't open it, or the viewer gave up waiting (Kodi says "stopped"
+        for both, seldom "error"). It's over, not what plays next."""
         with self._lock:
             session, self.active = self.active, None
+            failed = self.pending if self.pending and self.pending.opened else None
+            if failed:
+                self.pending = None
         if session:
             self._safe_stop(session, player_seconds)
+        if failed:
+            self.log('%s never started playing' % failed.content_id)
+            self._safe_stop(failed)
+        if session or failed:
             with self._lock:
                 self._remember()
         return session

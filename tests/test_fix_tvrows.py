@@ -195,7 +195,9 @@ def theme_and_player(monkeypatch, tmp_path):
     monkeypatch.setattr(tune, 'fetch', lambda show_id, download: path)
     monkeypatch.setattr(tune, 'wait_for_rail', lambda show, rail: True)
     player = service_module.Player.__new__(service_module.Player)
-    player.service = type('Service', (), {'theme': tune, 'tv_rows_due': 0})()
+    player.opened = []
+    playback = type('Playback', (), {'on_opening': lambda self: player.opened.append(True)})()
+    player.service = type('Service', (), {'theme': tune, 'tv_rows_due': 0, 'playback': playback})()
     return tune, player, path, service_module
 
 
@@ -211,6 +213,7 @@ def test_the_theme_tune_stays_quieter_once_kodi_starts_it(monkeypatch, tmp_path)
     player.onPlayBackStarted()
     tune.tick()
     assert tune.mixer.level == 40 and tune.heard
+    assert player.opened == []  # no title of Silo's opens with it
     tune.player.file = ''  # the tune ends
     player._ended()
     assert 'stopped_at' not in home.values and player.service.tv_rows_due == 0  # not the viewer's playback
@@ -223,7 +226,7 @@ def test_a_film_over_the_theme_tune_gets_kodis_volume_back(monkeypatch, tmp_path
     tune._start('series-tvdb-1', None)
     monkeypatch.setattr(service_module.xbmc, 'getInfoLabel', lambda label: '/films/Heat (1995).mkv')
     player.onPlayBackStarted()
-    assert tune.mixer.level == 80 and not player.theme_playing
+    assert tune.mixer.level == 80 and not player.theme_playing and player.opened == [True]
 
 
 def test_a_theme_tune_kodi_never_starts_gives_the_volume_back(monkeypatch, tmp_path):

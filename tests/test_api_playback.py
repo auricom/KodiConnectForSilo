@@ -370,6 +370,73 @@ def test_converted_stream_reports_positions_on_the_source_timeline(store):
     assert session.stopped
 
 
+# Kodi tells of a start that fails as "started", then "stopped" (Kodi 21: a
+# 404, a file it can't read, nothing listening, the viewer giving up): never
+# "AV started", and "error" for none of them.
+
+def held(store, *more):
+    return manager(store, [
+        ('GET', '/api/v2/catalog/items/movie-1', Response(200, movie())),
+        ('GET', '/api/v2/playback/capabilities', Response(200, CAPABILITY)),
+        ('POST', '/api/v2/playback/start', Response(201, plan())),
+        ('DELETE', '/api/v2/playback/s1', Response(200, {'outcome': 'stopped'}))] + list(more))
+
+
+def test_a_title_that_never_started_isnt_taken_for_what_plays_next(store):
+    mgr, client = held(store)
+    mgr.start('movie-1')
+    mgr.on_opening()
+    assert mgr.on_stopped(None) is None  # nothing was playing: no watch state to fetch
+    ended = client.session.sent[-1]
+    assert ended[0] == 'DELETE' and 'position' not in ended[2]  # the resume point is left alone
+    assert mgr.pending is None and mgr.session_ids() == []
+    assert mgr.on_started('pvr://channel') is None and mgr.active is None
+
+
+def test_a_channel_stopping_before_the_title_opens_doesnt_end_the_title(store):
+    mgr, client = held(store)
+    url = mgr.start('movie-1')['url']
+    mgr.on_stopped(None)  # what played before
+    mgr.on_opening()
+    assert mgr.on_started(url).content_id == 'movie-1'
+
+
+def test_a_title_that_fails_over_another_ends_both(store):
+    second = plan()
+    second['session_id'] = second['playback_plan']['session_id'] = 's2'
+    mgr, client = held(store, ('GET', '/api/v2/catalog/items/movie-2', Response(200, movie(content_id='movie-2'))),
+                       ('POST', '/api/v2/playback/start', Response(201, second)),
+                       ('POST', '/api/v2/playback/s1/progress', Response(200, {'outcome': 'applied'})),
+                       ('DELETE', '/api/v2/playback/s2', Response(200, {'outcome': 'stopped'})))
+    mgr.on_started(mgr.start('movie-1')['url'])
+    mgr.start('movie-2')
+    mgr.on_opening()
+    assert mgr.on_stopped(40).content_id == 'movie-1'  # its place is kept
+    ends = [s for s in client.session.sent if s[0] == 'DELETE']
+    assert [s[1].rsplit('/', 1)[1] for s in ends] == ['s1', 's2']
+    assert ends[0][2]['position'] == 40 and 'position' not in ends[1][2]
+    assert mgr.pending is None and mgr.active is None
+
+
+def test_something_else_starting_leaves_the_title_waiting_for_its_own_start(store):
+    mgr, client = held(store)
+    url = mgr.start('movie-1')['url']
+    assert mgr.on_started('/themes/silo-series-1.mp3') is None
+    mgr.on_opening()
+    assert mgr.on_started(url).content_id == 'movie-1'
+
+
+def test_a_file_is_known_by_the_address_kodi_was_given():
+    session = playback.Session(None, 'i', 's', 'movie-1', {})
+    assert playback.is_playing(session, 'http://127.0.0.1/media/x')  # its address not known
+    session.address = 'smb://nas/Films/The Film (2020) 100%/disc.iso'
+    for playing in ('', session.address, 'plugin://plugin.video.kodiconnectforsilo/movies/?id=movie-1',
+                    'bluray://udf%3A%2F%2Fsmb%253A%252F%252Fnas%252Fdisc.iso%2F/BDMV/PLAYLIST/00800.mpls'):
+        assert playback.is_playing(session, playing), playing
+    for playing in ('http://192.0.2.10/live/1.ts', 'smb://nas/Films/Another/disc.iso'):
+        assert not playback.is_playing(session, playing), playing
+
+
 def test_session_ended_by_admin_stops_reporting(store):
     mgr, client = manager(store, [
         ('GET', '/api/v2/catalog/items/movie-1', Response(200, movie())),

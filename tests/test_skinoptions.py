@@ -83,3 +83,34 @@ def test_a_choice_shows_the_nearest_listed_value_and_keeps_the_one_picked(monkey
 def test_the_unpause_choice_reads_as_the_add_ons_settings_do():
     label = skinoptions.CHOICES['unpause_back'][2]
     assert label(3) == '3 seconds' and label(0) == 'Off'
+
+
+def test_back_in_my_teams_keeps_the_teams(monkeypatch):
+    saved = {'tv_teams': 'Team One, Team Two'}
+    monkeypatch.setattr(skinoptions.kodi, 'setting', lambda key: saved.get(key, ''))
+    monkeypatch.setattr(skinoptions.kodi, 'set_setting', saved.__setitem__)
+    monkeypatch.setattr(skinoptions, 'state', lambda: None)
+
+    class Keyboard(object):
+        typed = None  # None: Back
+
+        def __init__(self, text, heading):
+            self.text = text
+
+        def doModal(self):
+            self.text = self.text if self.typed is None else self.typed
+
+        def isConfirmed(self):
+            return self.typed is not None
+
+        def getText(self):
+            return self.text
+    monkeypatch.setattr(skinoptions.xbmc, 'Keyboard', Keyboard, raising=False)
+    skinoptions.choose('tv_teams')
+    assert saved['tv_teams'] == 'Team One, Team Two'
+    Keyboard.typed = ' Team Three '
+    skinoptions.choose('tv_teams')
+    assert saved['tv_teams'] == 'Team Three'
+    Keyboard.typed = ''  # cleared, then Done
+    skinoptions.choose('tv_teams')
+    assert saved['tv_teams'] == ''

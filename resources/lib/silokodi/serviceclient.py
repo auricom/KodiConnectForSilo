@@ -58,6 +58,10 @@ def ask_service(path, timeout=75, **query):
         # it is running, so restarting Kodi isn't the cure.
         kodi.log_error('KodiConnectForSilo service answered %s' % status)
         return {'error': kodi.string(30287)}
+    except socket.timeout as error:
+        # It's running, and waiting for Silo (or another server) itself.
+        kodi.log_error('KodiConnectForSilo service had no answer to %s after %s s: %s' % (path, timeout, error))
+        return {'error': kodi.string(30353)}
     except Exception as error:
         kodi.log_error('KodiConnectForSilo service did not answer: %s' % error)
         return {'error': kodi.string(30120)}

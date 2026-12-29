@@ -117,9 +117,11 @@ def state():
 def choose(name):
     """A list of the choice's values; the one picked is kept and shown."""
     if name == 'tv_teams':
-        teams = xbmcgui.Dialog().input(kodi.string(30221), kodi.setting('tv_teams') or '')
-        if teams is not None:
-            kodi.set_setting('tv_teams', teams.strip())
+        # Not Dialog().input(): its answer to Back is '', the same as teams cleared on purpose.
+        keyboard = xbmc.Keyboard(kodi.setting('tv_teams') or '', kodi.string(30221))
+        keyboard.doModal()
+        if keyboard.isConfirmed():
+            kodi.set_setting('tv_teams', keyboard.getText().strip())
         return state()
     (where, setting), values, label, _ = CHOICES[name]
     current = nearest(values, chosen(name))

@@ -175,6 +175,25 @@ def test_a_collection_card_carries_its_lasting_backdrop(monkeypatch):
     assert added[0].art['fanart'] == 'http://127.0.0.1:57578/art/movie-1/fanart'
 
 
+def test_a_collections_titles_carry_its_address(monkeypatch):
+    # Kodi shows a list's old items until the new ones are in: a skin tells them apart by it.
+    added = []
+
+    class Item(dict):
+        setProperty = dict.__setitem__
+        getProperty = dict.get
+    monkeypatch.setattr(plugin, 'ask_service', lambda path, **query: {'items': [{'type': 'movie', 'kodi_id': 4}]})
+    monkeypatch.setattr(plugin, 'library_item', lambda *args: ('videodb://4', Item(), False))
+    for name in ('setPluginCategory', 'setContent', 'endOfDirectory'):
+        monkeypatch.setattr(plugin.xbmcplugin, name, lambda *args, **kwargs: None, raising=False)
+    monkeypatch.setattr(plugin.xbmcplugin, 'addDirectoryItem', lambda handle, url, item, isFolder: added.append(item),
+                        raising=False)
+    query = '?mode=widget&section=collection&library=1&collection=9&title=Bond+%26+co'
+    plugin.run(['plugin://x/', '1', query])
+    plugin.run(['plugin://x/', '1', '?mode=widget&section=recently_added&library=1'])
+    assert added[0]['silo.collection.path'] == 'plugin://x/' + query and 'silo.collection.path' not in added[1]
+
+
 def test_shuffle_plays_from_the_collection_skyline_has_open(monkeypatch):
     asked, played = [], []
     folder = 'plugin://plugin.video.kodiconnectforsilo/?mode=widget&section=collection&library=1&collection=9&title=Bond'
@@ -195,6 +214,20 @@ def test_the_plugin_sends_the_relays_token(monkeypatch):
     monkeypatch.setattr(serviceclient, 'fetch', lambda *args: asked.append(args) or (200, b'{}'))
     assert serviceclient.ask_service('command/sync', timeout=1) == {}
     assert asked == [(serviceclient.relay_port(), '/command/sync?token=secret', 1)]
+
+
+def test_a_slow_answer_isnt_called_a_stopped_service(monkeypatch):
+    import socket
+    monkeypatch.setattr(serviceclient.kodi, 'get_property', lambda key: '')
+    monkeypatch.setattr(serviceclient.kodi, 'string', lambda number: number)
+    listener = socket.socket()
+    listener.bind(('127.0.0.1', 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+    monkeypatch.setattr(serviceclient, 'relay_port', lambda: port)
+    assert serviceclient.ask_service('play', timeout=0.2) == {'error': 30353}  # it took the question: slow
+    listener.close()
+    assert serviceclient.ask_service('play', timeout=5) == {'error': 30120}  # nothing listens
 
 
 def silo_panel(monkeypatch, labels, card):

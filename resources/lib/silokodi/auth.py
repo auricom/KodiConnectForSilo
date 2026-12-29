@@ -18,8 +18,42 @@ from .api import ApiError, SiloClient, normalize_server_url
 from .mapping import parse_time
 
 
+class Attempt(object):
+    """The sign-in record while signing in somewhere: what's new is kept
+    aside until Silo approves it. One that fails (a wrong address, a server
+    that's off, no approval) leaves the sign-in there was as it was, which
+    the service goes on using meanwhile."""
+
+    def __init__(self, store, server):
+        catch_up(store)
+        if not store.get('server_url'):  # none that worked: ask_server offers this one again, to put right
+            store.update(typed_url=server)
+        self.store = store
+        self.new = {'server_url': server}
+
+    def get(self, key, default=None):
+        if key in self.new:
+            return default if self.new[key] is None else self.new[key]
+        return self.store.get(key, default)
+
+    def update(self, **values):
+        self.new.update(values)
+
+    def approved(self):
+        catch_up(self.store)
+        self.store.update(typed_url=None, **self.new)
+        return self.store
+
+
+def catch_up(store):
+    """The file as it is now: the service may have refreshed the tokens since
+    this process read it, and its older copy would put them back."""
+    if store.changed_on_disk():
+        store.reload()
+
+
 def ask_server(store):
-    current = store.get('server_url') or 'https://'
+    current = store.get('server_url') or store.get('typed_url') or 'https://'
     url = xbmcgui.Dialog().input(kodi.string(30100), current)
     return normalize_server_url(url) if url else None
 
@@ -54,7 +88,7 @@ def sign_in(store):
     server = found[choice][1] if choice != 'type' else ask_server(store)
     if not server:
         return False
-    store.update(server_url=server)
+    client.store = Attempt(store, server)
     try:
         request = client.device_start()
     except (ApiError, requests.RequestException) as error:
@@ -63,6 +97,7 @@ def sign_in(store):
         return False
     if not wait_for_approval(client, request):
         return False
+    client.store = client.store.approved()
     return choose_profile(store, client)
 
 
@@ -107,7 +142,7 @@ def sign_in_with_phone(store, client):
             window.set_status(kodi.string(statuses[kind]) % name)
 
     def sign_in_at(address, on_code):
-        store.update(server_url=address)
+        client.store = Attempt(store, address)
         try:
             request = client.device_start()
         except (ApiError, requests.RequestException):
@@ -117,7 +152,10 @@ def sign_in_with_phone(store, client):
             result = poll_for_approval(client, request, stop=lambda: window.closed)
         except (ApiError, requests.RequestException):
             return 'auth_failed'
-        return None if result == 'approved' else ('expired' if result == 'expired' else 'denied')
+        if result == 'approved':
+            client.store = client.store.approved()
+            return None
+        return 'expired' if result == 'expired' else 'denied'
 
     # Kodi's friendly name, as the phone lists it; "Kodi (192.0.2.20)" (Kodi's
     # default on Android) reads better as "Kodi".
