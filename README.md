@@ -249,6 +249,25 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.87.0 (2026-12-29)
+- **A show opens where you are in it:** its page, its Play and the pictures saved for it go by one rule, Silo's Continue
+  Watching's: the episode stopped part way if that's what you watched last, else the first unwatched one after the last
+  you finished. It was the first unwatched one, even one you had skipped or stopped long ago.
+- **A menu on every card:** with Skyline, long OK opens Silo's menu on a collection, a box set, a genre, a studio and a
+  Catch Up programme too. A title's opens at once; its rating and watchlist state follow from the server.
+- **It says why:** a list Silo didn't answer for says so instead of looking empty, and Home says so on a first start.
+  Signed out, Silo's rows and the profile leave Home. Adding to the watchlist, rating, marking watched, reminders and
+  Sync say what they did.
+- **Nothing lost while Silo is away:** a title marked watched or unwatched in Kodi is kept, and Silo is told once it's
+  back. Signing in at a new address keeps the old sign-in until the new one is approved. A title that failed to start is
+  no longer reported as playing when the next one is.
+- **Less waiting:** the TV page shows before iPlayer has answered, and the next matches' pages are asked for ahead. The
+  whole library is read twice a day while Silo's live updates arrive, instead of at every sync interval.
+- **Box sets and orders:** a box set is one card in Unwatched and Date Added as in the whole list, collections come
+  biggest first, and "movies" and "shows" are called that everywhere.
+- **Descriptions** on the Requests, TV and Recents pages end with "…" at a word, where Kodi cut them at the box's last
+  line.
+
 ### v0.86.0 (2026-12-29)
 - **Pages open without waiting for Silo:** what Skyline shows on a film's, show's or episode's page is asked for as you
   rest on its card and kept for a while (`pageanswers.py`), so the page opens with what's known, and anything new is

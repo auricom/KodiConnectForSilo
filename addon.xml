@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.86.0" provider-name="im85288">
+<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.87.0" provider-name="im85288">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
     <import addon="script.module.requests" version="2.22.0"/>
@@ -37,16 +37,14 @@
       <icon>icon.png</icon>
     </assets>
     <reuselanguageinvoker>true</reuselanguageinvoker>
-    <news>0.86.0: With Skyline, a title's page opens without waiting for the Silo server, and the odd page that took a second or more no longer does. A show's or episode's page has its episodes and their pictures as it opens. A letter chosen in a list sorted Z to A goes to the right place.
+    <news>0.87.0: A show's page opens on the episode you're up to, as Continue Watching does. With Skyline, long OK opens a menu on every card, and a title's opens at once. A list that's empty says why when Silo can't be reached, and a title marked watched meanwhile is sent once it's back. The watchlist, ratings and reminders say what they did.
+
+0.86.0: With Skyline, a title's page opens without waiting for the Silo server, and the odd page that took a second or more no longer does. A show's or episode's page has its episodes and their pictures as it opens. A letter chosen in a list sorted Z to A goes to the right place.
 
 0.85.1: A title removed from Continue Watching in another of Silo's apps, or on another Kodi, leaves Skyline's Recents page too. It stayed there, and couldn't be removed from its menu.
 
 0.85.0: On Skyline's Requests page your requests on the way come first, and those you can watch are always there, last. Your teams' matches lead the TV page's Catch Up row, so an evening of short programmes no longer pushes them off it.
 
-0.84.0: With Skyline and the YouTube add-on, YouTube's screen opens without waiting for its first page, which is kept ready while you're on Home (setting: Load YouTube ahead of time). It's only fetched if you've opened YouTube in the last two weeks.
-
-0.83.0: Posters, logos and backgrounds are saved before you first open a page, so they no longer appear one by one: the newest titles' after a sync, the rest while Kodi is idle (setting: Save pictures ahead of time). Trailers are synced into Kodi's library. Kodi closes without waiting 5 seconds for the add-on.
-
-0.82.0: Tells Up Next when the credits start in a film from a box set, so that it can offer the next film in the set. That needs an Up Next newer than 1.5.1; older ones ignore it.</news>
+0.84.0: With Skyline and the YouTube add-on, YouTube's screen opens without waiting for its first page, which is kept ready while you're on Home (setting: Load YouTube ahead of time). It's only fetched if you've opened YouTube in the last two weeks.</news>
   </extension>
 </addon>

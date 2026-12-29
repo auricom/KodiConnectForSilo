@@ -340,7 +340,8 @@ def test_the_tv_page_doesnt_wait_for_iplayer(monkeypatch, tmp_path):
         return changed
     service.publish_tv_rows = watched
     service.publish_tv_cards()
-    assert published == [('Sky Sports News', 'Yesterday'), ('Sky Sports News', 'Today')]
+    channel = service.home_cards['silo.tv.1.1.label']
+    assert channel and published == [(channel, 'Yesterday'), (channel, 'Today')]
     assert not service.tv_publishing
 
 
