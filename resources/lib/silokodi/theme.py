@@ -17,7 +17,7 @@ import time
 import xbmc
 import xbmcgui
 
-from . import kodi
+from . import fileio, kodi
 
 PAGE = 'Window.IsVisible(movieinformation)'
 PAGE_WAIT = 3.0  # how long a theme waits for the page it was asked for to open
@@ -84,7 +84,7 @@ class ThemePlayer(object):
     def cached(self, key):
         for extension in AUDIO:
             path = os.path.join(self.folder, key + extension)
-            if os.path.exists(path):
+            if fileio.has_content(path):
                 os.utime(path, None)  # recently played: kept longest
                 return path
         return None
@@ -94,9 +94,7 @@ class ThemePlayer(object):
         if not os.path.isdir(self.folder):
             os.makedirs(self.folder)
         path = os.path.join(self.folder, key + extension)
-        with open(path + '.part', 'wb') as handle:
-            handle.write(content)
-        os.rename(path + '.part', path)
+        fileio.write_atomic(path, content)
         self.prune()
         return path
 

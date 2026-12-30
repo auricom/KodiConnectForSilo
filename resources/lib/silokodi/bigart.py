@@ -18,7 +18,7 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
-from . import kodi
+from . import fileio, kodi
 
 SIZES = (('imageres', 1440), ('fanartres', 2160))  # posters, backgrounds: their height in the cache
 SCALING = ('imagescalingalgorithm', 'lanczos')
@@ -85,9 +85,7 @@ def write(text):
     target = path()
     if os.path.exists(target):
         shutil.copyfile(target, target + '.before-kodiconnectforsilo')
-    with open(target + '.tmp', 'w', encoding='utf-8') as handle:
-        handle.write(text)
-    os.replace(target + '.tmp', target)
+    fileio.write_atomic(target, text)
 
 
 def apply():

@@ -52,6 +52,14 @@ def test_server_avatar_is_fetched_with_the_token_and_kept(monkeypatch, tmp_path)
     assert again == path and calls == []
 
 
+def test_a_picture_a_power_cut_left_empty_is_fetched_again(monkeypatch, tmp_path):
+    path, _ = save(monkeypatch, tmp_path, '/avatars/presets/fox.png', 'preset:fox')
+    open(path, 'wb').close()
+    again, calls = save(monkeypatch, tmp_path, '/avatars/presets/fox.png', 'preset:fox')
+    assert again == path and len(calls) == 1 and open(path, 'rb').read() == b'picture'
+    assert [p.name for p in tmp_path.iterdir()] == [os.path.basename(path)]
+
+
 def test_the_token_never_goes_to_an_image_host(monkeypatch, tmp_path):
     _, calls = save(monkeypatch, tmp_path, 'https://s3.example.test/avatars/1/256.jpg?X-Amz-Signature=x',
                     'upload:avatars/1/p/original', 'image/jpeg')

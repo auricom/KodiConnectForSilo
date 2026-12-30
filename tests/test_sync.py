@@ -1757,6 +1757,51 @@ def test_a_row_file_gives_its_items_the_published_cards_properties(tmp_path):
                                                                               'silo.home.6.cards': '0'}
 
 
+def test_a_row_file_a_power_cut_left_empty_or_short_is_written_again(tmp_path, monkeypatch):
+    cards = [{'type': 'movie', 'dbid': str(n), 'label': 'Film %d' % n} for n in (1, 2)]
+    folder, flushed = str(tmp_path), []
+    monkeypatch.setattr(rows_module.fileio.os, 'fsync', flushed.append)
+    path = rows_module.file_row_properties(5, cards, 'series', folder)['silo.series.5.file']
+    assert flushed and rows_module.is_whole(path)  # on the storage before anything names it
+    with open(path, 'rb') as handle:
+        whole = handle.read()
+    for left in (b'', whole[:40]):
+        with open(path, 'wb') as handle:
+            handle.write(left)
+        assert not rows_module.is_whole(path)
+        assert rows_module.file_row_properties(5, cards, 'series', folder)['silo.series.5.file'] == path
+        with open(path, 'rb') as handle:
+            assert handle.read() == whole
+    # A whole one stays as it is: a list may be reading it.
+    os.utime(path, (1, 1))
+    rows_module.file_row_properties(5, cards, 'series', folder)
+    assert os.path.getmtime(path) == 1 and os.listdir(folder) == [os.path.basename(path)]
+
+
+def test_an_info_pages_list_waits_for_no_flush_and_is_checked_each_time(tmp_path, monkeypatch):
+    flushed = []
+    monkeypatch.setattr(rows_module.fileio.os, 'fsync', flushed.append)
+    cast = rows_module.cast_entries([{'name': 'Al Pacino', 'role': 'Vincent', 'order': 0}])
+    path = rows_module.info_list_path(str(tmp_path), 'cast', cast)
+    open(path, 'wb').close()
+    assert rows_module.info_list_path(str(tmp_path), 'cast', cast) == path and rows_module.is_whole(path)
+    assert not flushed
+
+
+def test_rows_as_last_published_leave_out_a_file_that_is_missing_or_empty(tmp_path):
+    cards = [{'type': 'movie', 'dbid': str(n), 'label': 'Film %d' % n} for n in (1, 2)]
+    folder, props = str(tmp_path), {'silo.series.1.cards': '9', 'silo.series.8.file': '', 'silo.series.8.cards': '0'}
+    for row in (5, 6, 7):
+        props.update(rows_module.file_row_properties(row, cards[::1 if row == 5 else -1] + cards[:row - 5],
+                                                     'series', folder))
+    assert rows_module.without_broken_files(props) == props
+    open(props['silo.series.5.file'], 'wb').close()
+    os.remove(props['silo.series.6.file'])
+    assert rows_module.without_broken_files(props) == dict(
+        props, **{'silo.series.5.file': '', 'silo.series.5.cards': '0',
+                  'silo.series.6.file': '', 'silo.series.6.cards': '0'})
+
+
 def test_an_info_pages_cast_and_videos_are_playlists_and_an_empty_row_the_empty_folder(tmp_path):
     folder = str(tmp_path)
     os.makedirs(os.path.join(folder, rows_module.EMPTY))

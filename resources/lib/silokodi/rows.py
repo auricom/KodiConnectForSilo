@@ -21,7 +21,7 @@ import os
 import time
 from urllib.parse import quote, urlencode
 
-from . import mapping
+from . import fileio, mapping
 
 # Rows drawn as Netflix's Top 10 (a numeral beside each poster) until you
 # choose them in the settings: Silo's ranked lists, by title, as Silo has no
@@ -251,15 +251,39 @@ def row_file_text(cards):
     return '\n'.join(lines) + '\n'
 
 
-def write_playlist(folder, prefix, text):
+def playlist_name(prefix, data):
+    return '%s-%s.m3u' % (prefix, hashlib.sha1(data).hexdigest()[:12])
+
+
+def is_whole(path):
+    """Whether a playlist is there and holds what it was written with: its name says what that was."""
+    try:
+        with open(path, 'rb') as handle:
+            data = handle.read()
+    except (IOError, OSError):
+        return False
+    name = os.path.basename(path)
+    return name == playlist_name(name.rpartition('-')[0], data)
+
+
+def write_playlist(folder, prefix, text, lasting=True):
     """A playlist written to folder, named by its content: its path, and a
-    skin's list showing it, change only when the items do."""
-    path = os.path.join(folder, '%s-%s.m3u' % (prefix, hashlib.sha1(text.encode('utf-8')).hexdigest()[:12]))
-    if not os.path.exists(path):
-        with open(path + '.part', 'w', encoding='utf-8') as handle:
-            handle.write(text)
-        os.replace(path + '.part', path)  # a list never reads half a file
+    skin's list showing it, change only when the items do. One left empty or
+    cut short (a box losing power as it was written) is written again: kept
+    for its name, its row stayed blank for as long as its items stayed."""
+    data = text.encode('utf-8')
+    path = os.path.join(folder, playlist_name(prefix, data))
+    if not is_whole(path):
+        fileio.write_atomic(path, data, lasting=lasting)  # a list never reads half a file
     return path
+
+
+def without_broken_files(props):
+    """Rows as last published, those whose file is missing or not whole as rows with no cards: published again,
+    their file (its name the same) is news to the skin's list, which reads it then."""
+    broken = [key for key, value in props.items() if key.endswith('.file') and value and not is_whole(value)]
+    return dict(props, **{name: value for key in broken
+                          for name, value in ((key, ''), (key[:-len('file')] + 'cards', '0'))})
 
 
 # The pages whose hero shows a card's plot (Home's, Movies' and Shows' leave it to the artwork): its two lines, in
@@ -324,7 +348,7 @@ def info_list_path(folder, prefix, entries):
     last page's: Kodi keeps the info page, and its lists, between pages)."""
     if not entries:
         return os.path.join(folder, EMPTY) + os.sep
-    path = write_playlist(folder, prefix, info_list_text(entries))
+    path = write_playlist(folder, prefix, info_list_text(entries), lasting=False)  # checked as each page opens
     os.utime(path)  # in use: kept another INFO_FILES_FOR
     return path
 

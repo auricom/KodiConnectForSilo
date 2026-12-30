@@ -67,6 +67,16 @@ def test_a_theme_is_downloaded_once_and_a_show_without_one_asked_once(monkeypatc
     assert (tune.asked, none.asked) == (1, 1)
 
 
+def test_a_theme_a_power_cut_left_empty_is_downloaded_again(monkeypatch, tmp_path):
+    player, _ = themes(monkeypatch, tmp_path)
+    tune, cached = Silo(), tmp_path / 'themes' / 'silo-series-1.mp3'
+    player._start('series-1', tune)
+    player.stop()
+    cached.write_bytes(b'')
+    player._start('series-1', tune)
+    assert tune.asked == 2 and cached.read_bytes() == b'ID3 tune'
+
+
 def test_a_failed_download_is_tried_again(monkeypatch, tmp_path):
     player, _ = themes(monkeypatch, tmp_path)
 

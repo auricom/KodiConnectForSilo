@@ -19,7 +19,7 @@ import requests
 import xbmc
 import xbmcgui
 
-from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
+from . import catchup, fileio, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
 from . import aftercredits, bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
@@ -1009,7 +1009,7 @@ class Service(object):
         if self.layout:
             self.apply_layout()
         # Home's rows as last published: drawn at once, before any lookup.
-        self.home_cards = self.db.meta('home_cards') or {}
+        self.home_cards = home_cards.without_broken_files(self.db.meta('home_cards') or {})
         home = xbmcgui.Window(10000)
         for key, value in self.home_cards.items():
             home.setProperty(key, value)
@@ -1782,7 +1782,7 @@ class Service(object):
         folder = kodi.profile_dir()
         stem = 'avatar-%s' % hashlib.sha1(ref.encode('utf-8')).hexdigest()[:12]
         for name in os.listdir(folder):
-            if name.startswith(stem + '.') and not name.endswith('.part'):
+            if os.path.splitext(name)[0] == stem and fileio.has_content(os.path.join(folder, name)):
                 return os.path.join(folder, name)
         server = self.client.server_url.rstrip('/')
         # Silo links DiceBear pictures as SVG, which Kodi can't draw; DiceBear
@@ -1802,9 +1802,7 @@ class Service(object):
             if name.startswith('avatar-'):
                 os.remove(os.path.join(folder, name))
         path = os.path.join(folder, stem + extension)
-        with open(path + '.part', 'wb') as handle:
-            handle.write(response.content)
-        os.rename(path + '.part', path)
+        fileio.write_atomic(path, response.content)
         return path
 
     def publish_layout(self):

@@ -25,7 +25,7 @@ import re
 
 import xbmc
 
-from . import kodi
+from . import fileio, kodi
 
 LIVE_CATCHUP = re.compile(r'catchup-source="(https?://[^/"]+)/live/([^/"]+)/([^/"]+)/(\d+)\.(?:ts|m3u8)\?utc=[^"]*"')
 ARCHIVE = ('catchup-source="{0}/streaming/timeshift.php?username={1}&password={2}&stream={3}'
@@ -95,10 +95,7 @@ class Rewriter(object):
             with open(path, encoding='utf-8', errors='surrogateescape') as handle:
                 text, count = rewrite(handle.read())
             if count:
-                temporary = path + '.silokodi'
-                with open(temporary, 'w', encoding='utf-8', errors='surrogateescape') as handle:
-                    handle.write(text)
-                os.replace(temporary, path)
+                fileio.write_atomic(path, text.encode('utf-8', 'surrogateescape'))
                 self.reload_due = True
                 kodi.log('Catch-up: %d playlist lines rewritten (archive, timeshift, UHD audio)' % count)
             self.seen[path] = os.path.getmtime(path)
