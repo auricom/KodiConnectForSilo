@@ -144,6 +144,9 @@ the same properties.
   title's card has Home's hero fields (`art.clearlogo`, `mpaa`, `badge1`-`3`, `dv`, the ratings and Home's
   `hero.tagline` and `hero.detail`), `hero.ends` (when it would end, resumed now) and the colour Home's card for the same title has (`tint`); the others' `hero.detail` says when they
   were last watched or opened.
+- **Search:** while Skyline's search page is open, the add-on follows the words typed there and publishes what matches as
+  lists: `silokodi.search.movies`, `.shows`, `.sets` and `.requests`, with `.words` (the words they are for), `.settled`
+  (nothing more is coming) and `.recent` (the last five searches).
 - **Keys:** with Skyline as the skin, the add-on installs keymaps in `userdata/keymaps`: Live TV's (OK the
   overlay, long OK the guide, Left recent channels, Right the mini guide), the player's (Back stops, or
   dismisses the pause screen), Home's (Menu and long OK open Silo's menu on every Skyline page) and the info
@@ -276,6 +279,16 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 `datetime.strptime` after its first use, so dates are parsed by hand.
 
 ## Changes
+
+### v0.91.0 (2026-12-30)
+- **Search as you type (with Skyline):** the films, shows and box sets that match come up with each letter, best match
+  first, from Kodi's own library. Small spelling mistakes are forgiven ("hary poter" finds Harry Potter). Titles you can
+  request follow once you pause, and your last five searches are kept. Another skin can use it too (see
+  [Skyline skin](#skyline-skin)).
+- **More with an actor:** a title's page knows what else in your library each of its cast is in, for a row under the
+  cast. Back from one of those titles returns to the same person and title.
+- **The cast while you watch:** the player can show who's in what's playing, an episode's with its show's cast.
+- **Returning, Ended or Upcoming:** a show's page says which. Kodi keeps a show's status but doesn't hand it to skins.
 
 ### v0.90.0 (2026-12-30)
 - **Because you enjoy ... (with Skyline):** Movies and Shows have rows from Silo's For You page, one for each taste it finds
