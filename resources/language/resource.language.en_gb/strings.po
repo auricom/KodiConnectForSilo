@@ -1169,3 +1169,43 @@ msgstr ""
 msgctxt "#30413"
 msgid "List"
 msgstr ""
+
+msgctxt "#30414"
+msgid "In the power menu"
+msgstr ""
+
+msgctxt "#30415"
+msgid "Reload skin"
+msgstr ""
+
+msgctxt "#30416"
+msgid "Reboot to Android"
+msgstr ""
+
+msgctxt "#30417"
+msgid "Restart Kodi"
+msgstr ""
+
+msgctxt "#30418"
+msgid "Put the power menu back as it was?"
+msgstr ""
+
+msgctxt "#30419"
+msgid "Your own entries go, and the rest return to their places."
+msgstr ""
+
+msgctxt "#30420"
+msgid "Keep at least one entry"
+msgstr ""
+
+msgctxt "#30421"
+msgid "Silo's pages"
+msgstr ""
+
+msgctxt "#30422"
+msgid "Its icon"
+msgstr ""
+
+msgctxt "#30423"
+msgid "Customise menu"
+msgstr ""

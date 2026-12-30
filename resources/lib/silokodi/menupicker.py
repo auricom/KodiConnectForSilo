@@ -174,6 +174,18 @@ def pages():
         (5, 'DefaultAddonService.png', 'ActivateWindow(Settings)', ''))
 
 
+def choose_silo_page():
+    """The profile's own lists and Skyline's pages."""
+    listed = 'RunPlugin(plugin://plugin.video.kodiconnectforsilo/?mode=list_page&section=%s)'
+    icons = {'watchlist': 'silo/bar_bookmark.png', 'favorites': 'silo/bar_heart.png', 'history': 'silo/menu_history.png'}
+    found = simple(kodi.string(30421), [(kodi.string(string), icons[section], listed % section)
+                                        for section, string in menu.SILO_LISTS.items()]
+                   + [(local(137), 'icons/search.png', 'ActivateWindow(1190)'),
+                      (kodi.string(30423), 'silo/bar_list.png', 'ActivateWindow(%d)' % menu.EDITOR)])
+    # Silo's Favorites, not Kodi's.
+    return found and (dict(found, opens='Silo › ' + found['name']) if 'mode=list_page' in found['action'] else found)
+
+
 SETTINGS = ((14206, 'InterfaceSettings'), (14200, 'PlayerSettings'), (14211, 'MediaSettings'), (14204, 'PVRSettings'),
             (14036, 'ServiceSettings'), (14209, 'SystemSettings'), (20077, 'SkinSettings'), (24001, 'AddonBrowser'),
             (13200, 'Profiles'), (14111, 'EventLog'), (130, 'SystemInfo'))
@@ -276,6 +288,7 @@ def choose_action(for_item=False):
     """What an item or a submenu entry opens: {'name', 'action', 'opens'}, or None."""
     television = xbmc.getCondVisibility('PVR.HasTVChannels | PVR.HasRadioChannels')
     return first(kodi.string(30375 if for_item else 30380), [
+        (kodi.string(30421), '', 'silo/bar_heart.png', choose_silo_page),
         (kodi.string(30382), '', 'DefaultFolder.png', choose_page),
         (local(24001), '', 'DefaultAddon.png', lambda: addon_chosen(False)),
         (local(3), '', 'silo/bar_film.png', lambda: choose_media('video', False)),

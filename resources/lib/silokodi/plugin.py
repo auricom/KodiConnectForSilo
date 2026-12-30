@@ -94,6 +94,10 @@ def run(argv):
         # Skyline's Customise menu page: the viewer's own items in its bar.
         from . import menu
         return menu.run(params)
+    if mode == 'list_page':
+        # The profile's Watchlist, Favorites or History in Skyline's Browse, from an item or an entry of the viewer's own.
+        from . import menu
+        return menu.open_list(params.get('section') or '')
     if mode in ('skin_state', 'skin_option'):
         # A skin's settings screen: how this add-on's screensaver and Kodi's
         # spoiler setting stand, or one switched (skinoptions).

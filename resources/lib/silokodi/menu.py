@@ -112,8 +112,8 @@ class changing(object):
     """Held while the menu is read, changed and saved: Kodi runs each press in
     a process of its own, and two quick ones would each save over the other."""
 
-    def __init__(self):
-        self.path = saved_path() + '.lock'
+    def __init__(self, path=None):
+        self.path = (path or saved_path()) + '.lock'
 
     def __enter__(self):
         for _ in range(100):
@@ -465,8 +465,10 @@ def change_listed(place, field, n):
 
 def run(params):
     """A press on the Customise menu page: do, and the place, row or entry it's for (from 1)."""
-    from . import menupicker
+    from . import menupicker, powermenu
     do = params.get('do') or ''
+    if do.startswith('power_'):  # the power menu's entries
+        return powermenu.run(do[len('power_'):], int(params.get('n') or 0), params.get('by') == 'up')
     place, n = (int(params.get(key) or 0) - 1 for key in ('item', 'n'))
     by = -1 if params.get('by') == 'up' else 1
     field = 'entries' if params.get('of') == 'sub' else 'rows'
@@ -520,11 +522,31 @@ def run(params):
         on_list(place, 'rows', next_cards)
 
 
+# ----- a page of Silo's -----
+
+# Browse's lists (Skyline's build_home.py): it loads any whose address is set, so only the open one's is.
+BROWSE_LISTS = ('watchlist', 'favorites', 'history', 'comingsoon', 'boxsets', 'collections', 'collection', 'genres')
+SILO_LISTS = {'watchlist': 30160, 'favorites': 30161, 'history': 30162}
+
+
+def open_list(section):
+    """One of the profile's own lists in Skyline's Browse, as its avatar menu opens them."""
+    if section not in SILO_LISTS:
+        return
+    home, address = xbmcgui.Window(10000), 'plugin://plugin.video.kodiconnectforsilo/?mode=widget&section=%s' % section
+    for name in BROWSE_LISTS:
+        home.setProperty('silo.browse.list.%s' % name, address if name == section else '')
+    for name, value in (('type', section), ('list', address), ('fresh', '1')):
+        home.setProperty('silo.browse.%s' % name, value)
+    xbmc.executebuiltin('ActivateWindow(1191)')
+
+
 # ----- hold OK on a folder -----
 
 def add_here(listitem):
     """The context menu's "Add to Skyline's menu": a new item, a row on one
-    you have or an entry in its submenu."""
+    you have, an entry in its submenu or one in the power menu."""
+    from . import powermenu
     from .menupicker import pick
     path, name = listitem.getPath(), plain(listitem.getLabel())
     if not path or not name:
@@ -546,6 +568,8 @@ def add_here(listitem):
         if len(item['entries']) < ENTRIES:
             options.append({'label': kodi.string(30377) % item['name'], 'icon': 'silo/bar_list.png',
                             'value': ('entry', place)})
+    if sum(entry['is'] == powermenu.OWN for entry in powermenu.load()) < powermenu.OWN_MOST:
+        options.append({'label': kodi.string(30414), 'icon': 'icons/power.png', 'value': ('power', 0)})
     if not options:
         return kodi.notify(kodi.string(30379))
     chosen = pick(name, options)
@@ -554,6 +578,8 @@ def add_here(listitem):
     what, place = chosen
     if what == 'item':
         add_item({'name': name, 'action': action, 'opens': opens})
+    elif what == 'power':
+        powermenu.add({'name': name, 'action': action, 'opens': opens})
     elif what == 'row':
         add_to_list(place, 'rows', clean_row({'name': name, 'path': path, 'target': target}), ROWS)
     else:
@@ -564,7 +590,9 @@ def add_here(listitem):
 def start(skin):
     """The service's start: a menu made with Skin Shortcuts brought over once,
     then the menu handed to the skin."""
+    from . import powermenu
     kodi.set_property('menu.on', '1' if skin else '')
+    powermenu.publish()
     items = load()
     if items is None:
         from . import oldmenu

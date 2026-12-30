@@ -9,7 +9,7 @@ from . import kodi
 
 
 # The tabs of the viewer's own items on Skyline's Home (menu.FIRST_TAB), and their places.
-MENU_TABS = {'9031': '1', '9032': '2'}
+MENU_TABS = {'9031': '1', '9032': '2', '9010': 'power'}  # and the power button's menu
 
 
 def ask_service(path, timeout=75, **query):
@@ -31,7 +31,7 @@ def home_menu():
     skin's, not a library item, so Kodi has no menu for it: a library
     title's gets Silo's card menu; anything else Kodi's."""
     focused = xbmc.getInfoLabel('System.CurrentControlID')
-    if focused in MENU_TABS:  # an item of the viewer's own in the bar: its settings
+    if focused in MENU_TABS:  # an item of the viewer's own in the bar, or the power button: its settings
         kodi.set_property('menu.item', MENU_TABS[focused])
         kodi.set_property('menu.from', 'bar')  # so Back returns to it
         return xbmc.executebuiltin('ActivateWindow(1174)')

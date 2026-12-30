@@ -299,7 +299,7 @@ def test_a_folder_becomes_an_item_a_row_or_an_entry(home, monkeypatch):
     clips = Item(CLIPS['path'], '[B]Clips[/B]')
     wanted = ('item', 0)
     menu.add_here(clips)
-    assert offered == [[('item', 0)]]
+    assert offered == [[('item', 0), ('power', 0)]]
     found, = menu.load()
     assert (found['name'], found['action'], found['opens']) == (
         'Clips', 'ActivateWindow(Videos,"%s",return)' % CLIPS['path'], 'Example TV › Clips')
@@ -313,7 +313,7 @@ def test_a_folder_becomes_an_item_a_row_or_an_entry(home, monkeypatch):
     wanted = None
     menu.save([item('One'), item('Two', rows=[ROW] * 6)])
     menu.add_here(clips)
-    assert offered[-1] == [('row', 0), ('entry', 0), ('entry', 1)]  # no place in the bar, no room for a row
+    assert offered[-1] == [('row', 0), ('entry', 0), ('entry', 1), ('power', 0)]  # no place in the bar, no room for a row
 
 
 def test_a_script_runs_and_has_no_rows(home, monkeypatch):
@@ -321,7 +321,7 @@ def test_a_script_runs_and_has_no_rows(home, monkeypatch):
     monkeypatch.setattr(menupicker, 'pick', lambda heading, options, current=None: offered.append(options) or options[0]['value'])
     menu.add_here(Item('script://script.example/', 'Example Script'))
     menu.add_here(Item('script://script.example/', 'Example Script'))
-    assert [option['value'] for option in offered[1]] == [('item', 0), ('entry', 0)]
+    assert [option['value'] for option in offered[1]] == [('item', 0), ('entry', 0), ('power', 0)]
     assert (menu.load()[0]['action'], menu.load()[0]['opens']) == ('RunAddon(script.example)', 'Example Script')
 
 
