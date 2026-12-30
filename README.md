@@ -91,8 +91,8 @@ rows instead, point skin widgets at the add-on:
 - **Because you enjoy ...** (with Skyline): Silo's For You rows, one for each taste it finds in what you watch, rate and
   favourite. Movies has its films and Shows its shows, up to two rows each after Recommended for You; they change as your
   taste does. Silo's own rows always come first: a page with no room left gets none.
-- **Movies' and Shows' own rows** (with Skyline): each library's rows as Silo orders them, the first with landscape
-  cards. A library's Continue Watching is left out when Home has one, as its films and shows are the same.
+- **Movies' and Shows' own rows** (with Skyline): each library's rows as Silo orders them, without its Continue
+  Watching when Home has one, as its films and shows are the same.
 - **Watchlist, Favourites and History**, kept between visits so they open at once.
 - **Coming Soon** (`section=comingsoon`): Silo's calendar for the next 14 days, each show you've started once
   with its next episode, soonest first, captioned "Tomorrow · S2 E5".

@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Movies' and Shows' own rows: Silo's "Because you enjoy ..." ones (its For You page, a row
-per taste), no second Continue Watching, and landscape cards in the first."""
+per taste), and no second Continue Watching."""
 import threading
-import types
 
 import pytest
 import requests
@@ -248,7 +247,7 @@ def test_the_setting_counts_at_once(on):
     assert service.tastes == []
 
 
-# ----- the first row -----
+# ----- Continue Watching -----
 
 def test_continue_watching_is_homes_alone(on):
     on['taste_rows'] = False
@@ -272,32 +271,10 @@ def test_the_room_it_leaves_is_a_tastes(on):
         assert len([row for row in rows if row.startswith('taste:')]) == added
 
 
-def test_a_library_pages_first_row_is_landscape_and_only_that_one():
-    layout = sync.skin_layout([section('list', 'collection')], [MOVIES, SHOWS], SECTIONS)
-    for name in ('movies', 'series'):
-        styles = [layout['silo.%s.%d.style' % (name, row)] for row in (1, 2, 3)]
-        assert styles == ['landscape', 'poster', 'poster']
-        # The path is under its style, the one a skin loads from.
-        assert layout['silo.%s.1.landscape' % name] and not layout['silo.%s.1.poster' % name]
-    assert layout['silo.home.1.style'] == 'poster'  # Home's are by their type, as before
-
-
-def test_an_episode_on_a_library_page_has_its_shows_wide_art():
-    details = {
-        ('episode', 7): {'details': {'episodeid': 7, 'title': 'One', 'showtitle': 'Show', 'season': 1, 'episode': 1, 'art': {
-            'thumb': 'image://still/', 'tvshow.fanart': 'image://show/'}}},
-        ('tvshow', 8): {'details': {'tvshowid': 8, 'title': 'Other', 'art': {'fanart': 'image://other/'}}}}
-    items = [{'type': 'episode', 'kodi_id': 7, 'tint': ''}, {'type': 'tvshow', 'kodi_id': 8, 'tint': ''}]
-    host = types.SimpleNamespace(
-        silo_row=lambda *_: items, details=types.SimpleNamespace(get=lambda *key: details[key]),
-        series_art=lambda source: source.get('own', ''), ranked=(), row_titles={})
-    def wide(page):
-        return [card['art.landscape'] for card in service_module.Service.page_cards(host, page, 'new', '2')]
-    assert wide('series') == ['image://show/', 'image://other/']
-    assert wide('home') == ['image://still/', 'image://other/']  # Home's rows as before
-    items[0]['own'] = 'season'
-    assert wide('series')[0] == 'season'
-    assert service_module.Service.page_cards(host, 'series', 'new', '2')[0]['art.still'] == 'image://still/'  # for a skin that offers it
+def test_only_continue_watching_is_landscape():
+    layout = sync.skin_layout([section('list', 'collection')], [MOVIES, SHOWS], SECTIONS)  # Home has none, so Shows' stays
+    styles = [[layout['silo.%s.%d.style' % (name, row)] for row in (1, 2, 3)] for name in ('movies', 'series')]
+    assert styles == [['poster'] * 3, ['landscape', 'poster', 'poster']]
 
 
 # ----- Silo's answers -----
