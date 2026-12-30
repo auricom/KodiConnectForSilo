@@ -17,7 +17,8 @@ window properties (a plugin call lives only as long as its action):
 
 The skin notes where a title was picked, as it closes the page
 (Home's silo.trail.from: "<page token>|<control>|<item>", control "person"
-for the person page), and its Back on an info page (Skyline's window 1194)
+for the person page; a row that follows the cast adds "|<cast member>", the
+one highlighted), and its Back on an info page (Skyline's window 1194)
 closes the page and runs mode=infoback when the page's token is the trail's.
 A page opened any other way starts a new trail."""
 import json
@@ -36,6 +37,7 @@ FROM = 'silo.trail.from'  # the skin's, on Home (not silokodi.)
 # How long a trail gets (Back that many pages; older ones drop off).
 MAX_TRAIL = 10
 PERSON_PAGE, PERSON_GRID = 1195, 5301  # Skyline's person page and its titles
+CAST_ROW = 70  # Skyline's Cast & Crew
 PERSON_FIELDS = ('id', 'tmdb', 'name', 'bio', 'born', 'age', 'died', 'place', 'photo', 'type')
 # How long the page, and then its row, may take to show before giving up.
 PAGE_WAIT, ROW_WAIT = 10.0, 5.0
@@ -45,12 +47,15 @@ def picked(value):
     """The skin's silo.trail.from as {'token', 'control', 'item'} (item from 0,
     as Kodi's CurrentItem counts from 1; None for a button), or None."""
     parts = (value or '').split('|')
-    if len(parts) != 3 or not parts[0]:
+    if len(parts) not in (3, 4) or not parts[0]:
         return None
-    token, control, item = parts
+    token, control, item = parts[:3]
     if control != 'person' and not control.isdigit():
         return None
-    return {'token': token, 'control': control, 'item': max(int(item) - 1, 0) if item.isdigit() else None}
+    found = {'token': token, 'control': control, 'item': max(int(item) - 1, 0) if item.isdigit() else None}
+    if len(parts) == 4 and parts[3].isdigit():
+        found['cast'] = max(int(parts[3]) - 1, 0)
+    return found
 
 
 def next_trail(trail, current, came_from, how):
@@ -61,8 +66,9 @@ def next_trail(trail, current, came_from, how):
         return list(trail)
     if came_from and current and came_from['token'] == current.get('token'):
         entry = {'open': current['open'], 'control': came_from['control'], 'item': came_from['item']}
-        if came_from.get('person'):
-            entry['person'] = came_from['person']
+        for more in ('person', 'cast'):
+            if came_from.get(more) is not None:
+                entry[more] = came_from[more]
         return (list(trail) + [entry])[-MAX_TRAIL:]
     return []
 
@@ -116,8 +122,9 @@ def back():
     entry = trail.pop()
     kodi.set_property(TRAIL, json.dumps(trail))
     restore = {'control': entry.get('control'), 'item': entry.get('item')}
-    if entry.get('person'):
-        restore['person'] = entry['person']
+    for more in ('person', 'cast'):
+        if entry.get(more) is not None:
+            restore[more] = entry[more]
     return entry.get('open') or {}, restore
 
 
@@ -156,9 +163,22 @@ def restore(token, wanted, monitor=None):
     item = int(item)
     start = settled_focus(monitor)
 
-    def loaded():
-        count = xbmc.getInfoLabel('Container(%d).NumItems' % control)
-        return count.isdigit() and int(count) > item
+    def loaded(row=control, place=item):
+        count = xbmc.getInfoLabel('Container(%d).NumItems' % row)
+        return count.isdigit() and int(count) > place
+
+    def theirs():
+        """The row under the cast lists the highlighted one's titles, not the last one's."""
+        return loaded() and (xbmc.getInfoLabel('Container(%d).ListItemAbsolute(%d).Property(silo.with)' % (control, item))
+                             == xbmc.getInfoLabel('Container(%d).ListItem.Label' % CAST_ROW))
+    cast = wanted.get('cast')
+    if cast is not None:
+        if not wait(lambda: loaded(CAST_ROW, int(cast)), ROW_WAIT) or xbmc.getInfoLabel('System.CurrentControlId') != start:
+            return
+        xbmc.executebuiltin('SetFocus(%d,%d,absolute)' % (CAST_ROW, int(cast)))
+        if wait(theirs, ROW_WAIT) and xbmc.getInfoLabel('System.CurrentControlId') == str(CAST_ROW):
+            xbmc.executebuiltin('SetFocus(%d,%d,absolute)' % (control, item))
+        return
     if not wait(loaded, ROW_WAIT):
         kodi.log_debug('Info trail: row %d never reached item %d' % (control, item))
         return

@@ -358,13 +358,47 @@ def info_list_path(folder, prefix, entries):
     return path
 
 
-def cast_entries(cast):
+def cast_entries(cast, playing=''):
     """A title's cast (Kodi's or Silo's: name, role, thumbnail) in its order,
-    as the info page's Cast & Crew row."""
+    as the info page's Cast & Crew row and the player's Cast. playing: the
+    playing title (Silo's id): each one's path opens their page over it."""
     people = sorted(cast or [], key=lambda person: person.get('order', 999))
-    return [(person.get('name') or '', '%s?mode=person&name=%s' % (PLUGIN_PATH, quote(person.get('name') or '')),
+    over = 'over=1&id=%s&' % quote(playing) if playing else ''  # the name last (plugin.raw_tail)
+    return [(person.get('name') or '', '%s?mode=person&%sname=%s' % (PLUGIN_PATH, over, quote(person.get('name') or '')),
              {'silo.role': person.get('role') or '', 'silo.thumb': person.get('thumbnail') or ''})
             for person in people]
+
+
+KNOWN_FROM = 6  # titles named under the player's cast
+
+
+def with_their_titles(folder, entries, titles):
+    """The cast's row (cast_entries) with what else each of them is in
+    (castmates.titles_with): how many (silo.with.count), the first few's
+    names (silo.with.names) and a list of them (silo.with.file), which a
+    skin shows as the row under the cast for the one highlighted."""
+    out = []
+    for name, path, props in entries:
+        theirs = titles.get(name)
+        if theirs:
+            props = dict(props, **{
+                'silo.with.count': '%d more' % len(theirs),
+                'silo.with.names': ', '.join(title['title'] for title in theirs[:KNOWN_FROM])
+                                   + (' …' if len(theirs) > KNOWN_FROM else ''),
+                'silo.with.file': info_list_path(folder, 'with', title_entries(name, theirs))})
+        out.append((name, path, props))
+    return out
+
+
+def title_entries(name, titles):
+    """A person's titles as poster cards (home.* as Home's file rows)."""
+    return [(title['title'], '%s?mode=info&type=%s&dbid=%d' % (PLUGIN_PATH, title['type'], title['dbid']),
+             {'home.type': title['type'], 'home.dbid': str(title['dbid']), 'home.card.title': title['title'],
+              'home.card.sub': title['premiered'][:4], 'home.art.poster': title['poster'],
+              'home.playcount': '1' if title['watched'] else '',
+              # Whose they are: Back from one waits for the row to be this person's again.
+              'silo.with': name})
+            for title in titles]
 
 
 def also_in_entries(cards):

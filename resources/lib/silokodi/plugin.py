@@ -22,7 +22,7 @@ import xbmcplugin
 # Kept light: Kodi starts a fresh Python for every play and widget refresh,
 # and on a 2 GB device the ~7 MB that requests costs is worth saving. Sign-in
 # code (which needs requests) is imported only when used.
-from . import channels, display, infotrail, kodi, mapping, pagefacts, pagerow, tracks
+from . import castmates, channels, display, infotrail, kodi, mapping, pagefacts, pagerow, tracks
 from . import rows as home_cards
 from .library import CAST_LIMIT, details_of
 from .serviceclient import ask_service, working
@@ -307,7 +307,7 @@ def run(argv):
         return cast(base, handle, params.get('type'), params.get('dbid'), params.get('rtype'), params.get('tmdb'))
     if mode == 'person':
         # The name as the skin wrote it (it can't URL-encode one), last in the path.
-        return person_page(params.get('id'), raw_tail(argv, 'name'))
+        return person_page(params.get('id'), raw_tail(argv, 'name'), over=params.get('over') == '1')
     if mode == 'requests':
         # The skin can't URL-encode the search words, so take them as written
         # (they may hold & or =), up to the refresh suffix.
@@ -743,10 +743,11 @@ def cast(base, handle, kind, dbid, request_type=None, tmdb_id=None):
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 
 
-def person_page(content_id, name):
+def person_page(content_id, name, over=False):
     """Open a Silo-style skin's person page (window 1195) for a title's cast
     member: the person's facts as Home window properties (silo.person.*);
-    the page lists their titles itself (mode=widget&person=...)."""
+    the page lists their titles itself (mode=widget&person=...). over: from
+    the player's cast, over what's playing (the page pauses it meanwhile)."""
     from . import credits
     with working():
         answer = ask_service('command/person', timeout=15, id=content_id or '', name=name or '')
@@ -759,6 +760,7 @@ def person_page(content_id, name):
     # Whether the page can offer Not on server.
     home.setProperty('silo.person.missing', '1' if credits.can_list(answer.get('tmdb')) else '')
     home.setProperty('silo.person.type', '')  # All
+    home.setProperty('silo.person.over', '1' if over else '')
     xbmc.executebuiltin('ActivateWindow(1195)')
 
 
@@ -928,6 +930,7 @@ def request_info(base, media_type, tmdb_id, how='fresh', restore=None):
     tag.setDirectors(summary.get('directors') or [])
     tag.setTagLine(summary.get('tagline') or '')
     tag.setTvShowStatus(summary.get('status') or '')
+    listitem.setProperty('silo.status', castmates.status_name(summary.get('status')) if media_type != 'movie' else '')
     tag.setMpaa(summary.get('mpaa') or '')
     if summary.get('runtime'):
         tag.setDuration(summary['runtime'] * 60)
@@ -940,7 +943,8 @@ def request_info(base, media_type, tmdb_id, how='fresh', restore=None):
     listitem.setProperty('silo.similar', '%s?%s' % (base, similar))
     # Its cast from these details (the plugin's cast list asked Silo again).
     info_lists(listitem, home_cards.cast_entries([dict(person, order=index) for index, person
-                                                  in enumerate(summary.get('cast') or [])]), [])
+                                                  in enumerate(summary.get('cast') or [])]), [],
+               titles=cast_facts(summary.get('cast'))[0])
     infotrail.shown(listitem, {'mode': 'request_info', 'type': media_type, 'tmdb': tmdb_id}, how, restore)
     xbmcgui.Dialog().info(listitem)
 
@@ -1367,9 +1371,12 @@ def info(kind, dbid, how='fresh', restore=None):
             listitem.setProperty('silo.set_title', details.get('set') or '')
         # Its Details section: what Kodi knows of it, writers and countries too.
         listitem.setProperties(pagefacts.properties(kind, details))
+        titles, status = cast_facts(details.get('cast'), [(kind, int(dbid)), ('tvshow', details.get('tvshowid'))],
+                                    int(dbid) if kind == 'tvshow' else None)
+        listitem.setProperty('silo.status', status)
         info_lists(listitem, home_cards.cast_entries(details.get('cast')),
                    None if videos is None else home_cards.video_entries(videos),
-                   None if also is None else home_cards.also_in_entries(also))
+                   None if also is None else home_cards.also_in_entries(also), titles)
         for name in ('silo.marked', 'silo.from_start'):
             xbmcgui.Window(12003).clearProperty(name)
         infotrail.shown(listitem, {'mode': 'info', 'type': kind, 'dbid': str(dbid)}, how, restore, token)
@@ -1388,15 +1395,29 @@ def info(kind, dbid, how='fresh', restore=None):
 MORE_DETAILS = {'movie': ('writer', 'country'), 'episode': ('writer',)}
 
 
-def info_lists(listitem, cast, videos, also=None):
+def cast_facts(people, own=(), show_id=None):
+    """What else in the library a page's cast is in, and a show's Returning,
+    Ended or Upcoming, which Kodi keeps but tells no one (castmates.page_facts);
+    ({}, '') when its database can't be read just now: the page opens without."""
+    from . import kodidb
+    try:
+        return castmates.page_facts(kodidb.find_video_db(kodi.database_dir())[0],
+                                    [person.get('name') for person in people or []], own, show_id)
+    except Exception as error:
+        kodi.log('Kodi\'s database not read for the cast\'s other titles: %s' % error)
+        return {}, ''
+
+
+def info_lists(listitem, cast, videos, also=None, titles=None):
     """The info page's Cast & Crew, Trailers & More and Also In rows as
     files (a Silo-style skin lists silo.cast_file, silo.videos_file and
     silo.also_file), so they show with the page: listed by the plugin, each
     waited for its own Python. videos or also None: not known, the skin asks
-    the plugin."""
+    the plugin. titles: what else each of the cast is in (cast_facts)."""
     folder = os.path.join(kodi.profile_dir(), 'info')
     try:
         os.makedirs(os.path.join(folder, home_cards.EMPTY), exist_ok=True)
+        cast = home_cards.with_their_titles(folder, cast, titles or {})
         listitem.setProperty('silo.cast_file', home_cards.info_list_path(folder, 'cast', cast))
         if videos is not None:
             listitem.setProperty('silo.videos_file', home_cards.info_list_path(folder, 'videos', videos))

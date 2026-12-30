@@ -9,6 +9,7 @@ import itertools
 import json
 import os
 import queue
+import sqlite3
 import threading
 import time
 import traceback
@@ -20,7 +21,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, fileio, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import aftercredits, bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -412,7 +413,7 @@ class Player(xbmc.Player):
         self.credits_note.clear()
         for kind in upnext.MARKER_KINDS:
             kodi.clear_property('markers.' + kind)
-        for field in PLAYING_FIELDS + EPISODE_FIELDS:
+        for field in PLAYING_FIELDS + EPISODE_FIELDS + ('cast_file',):
             kodi.clear_property('playing.' + field)
         # A trailer from a Silo-style skin's info page: reopen that page
         # (silokodi.trailer_return, "<type>|<dbid>"). The skin covers the
@@ -2735,6 +2736,31 @@ class Service(object):
                 props = mapping.skyline_properties(row['kind'], cached['details'], cached.get('show'))
         for field in PLAYING_FIELDS:
             kodi.set_property('playing.' + field, props.get('silo.' + field, ''))
+        kodi.set_property('playing.cast_file', self.playing_cast(content_id, row))
+
+    def playing_cast(self, content_id, row):
+        """The playing title's cast (an episode's own, else its show's) as a
+        list for a Silo-style skin's player, each with what else they're in
+        (silo.with.names) and the way to their page: its file, or ''."""
+        if not row or row.get('kodi_id') is None or row.get('kind') not in ('movie', 'episode'):
+            return ''
+        try:
+            path = kodidb.find_video_db(kodi.database_dir())[0]
+            series_id = row.get('parent_id') if row['kind'] == 'episode' else None
+            show_id = (self.db.get(series_id) or {}).get('kodi_id') if series_id else None
+            with castmates.opened(path) as connection:
+                people = castmates.cast_of(connection, row['kind'], row['kodi_id'], show_id)
+                titles = castmates.titles_with(connection, [person['name'] for person in people],
+                                               [(row['kind'], row['kodi_id']), ('tvshow', show_id)])
+            if not people:
+                return ''
+            folder = os.path.join(kodi.profile_dir(), 'info')
+            os.makedirs(folder, exist_ok=True)
+            entries = home_cards.cast_entries(people, series_id or content_id)
+            return home_cards.info_list_path(folder, 'cast', home_cards.with_their_titles(folder, entries, titles))
+        except (OSError, sqlite3.Error) as error:  # Kodi is writing to it, say: the player goes without
+            kodi.log('No cast for the player: %s' % error)
+            return ''
 
     def title_videos(self, content_id, item=None):
         """A title's trailers and more: an episode (or season) with none of its
