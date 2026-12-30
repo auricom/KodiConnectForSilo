@@ -144,6 +144,13 @@ def taste_counts(rows, db):
     return tastes
 
 
+def without_continue_watching(sections, home_sections):
+    """A library's rows for its page: without its Continue Watching when Home
+    has one, whose films and shows are the same."""
+    at_home = any(section.get('section_type') == 'continue_watching' for section in home_sections)
+    return [section for section in sections if not at_home or section.get('section_type') != 'continue_watching']
+
+
 def page_sections(page, libraries, library_sections, tastes=()):
     """A library page's rows as [(section, library)]: its libraries' own, one
     library after another, and after Recommended for You (else last) the
@@ -210,7 +217,8 @@ def native_sort(section):
     return method, direction, str(NATIVE_LIMIT)
 
 
-def row_entry(section, library_id=None, library=None, ranked=()):
+def row_entry(section, library_id=None, library=None, ranked=(), wide=False):
+    """One row for skin_layout. wide: drawn with landscape cards whatever its type."""
     query = {'mode': 'widget', 'section': section['id']}
     if library_id:
         query['library'] = library_id
@@ -222,7 +230,7 @@ def row_entry(section, library_id=None, library=None, ranked=()):
     path = native_path(section, library) if library else None
     return {'title': section.get('title') or section['id'],
             'path': path or PLUGIN + '?' + '&'.join('%s=%s' % (k, quote(str(v), safe='')) for k, v in sorted(query.items())),
-            'style': 'landscape' if section.get('section_type') in WIDE_SECTIONS
+            'style': 'landscape' if wide or section.get('section_type') in WIDE_SECTIONS
             else 'ranked' if is_ranked else 'poster',
             # Silo's row type: a skin marks some rows (Continue Watching's play icon).
             'type': section.get('section_type') or '',
@@ -254,8 +262,9 @@ def skin_layout(home_sections, libraries, library_sections, request_rows=None, r
     collections = {}
     for page, (types, _) in LIBRARY_PAGES.items():
         ids = [str(library['id']) for library in libraries if (library.get('type') or '').lower() in types]
-        rows = [row_entry(section, str(library['id']), library)
-                for section, library in page_sections(page, libraries, library_sections, tastes)]
+        # The first row's cards are landscape, as Home's Continue Watching's are.
+        rows = [row_entry(section, str(library['id']), library, wide=place == 0) for place, (section, library)
+                in enumerate(page_sections(page, libraries, library_sections, tastes))]
         if rows:
             pages[page] = rows
         # The page's libraries' collections, as Silo's Collections section.

@@ -34,7 +34,7 @@ from .store import Store
 from . import rows as home_cards
 from .library import DetailsCache
 from .personal import PersonalLists
-from .sync import LIBRARY_PAGES, LIBRARY_ROWS, MAX_ROWS, NEXT_EPISODE_SECTIONS, TASTE, Stopped, Syncer, also_in_cards, collection_cards, home_row_items, page_of, page_sections, skin_layout, taste_counts, taste_items
+from .sync import LIBRARY_PAGES, LIBRARY_ROWS, MAX_ROWS, NEXT_EPISODE_SECTIONS, TASTE, Stopped, Syncer, also_in_cards, collection_cards, home_row_items, page_of, page_sections, skin_layout, taste_counts, taste_items, without_continue_watching
 from .syncdb import SyncDB
 
 UNPAUSE_MIN = 5  # seconds paused before unpausing rewinds (unpause_back): a quick pause doesn't
@@ -1824,8 +1824,8 @@ class Service(object):
         library_sections = {}
         for library in libraries:
             try:
-                library_sections[str(library['id'])] = (
-                    self.client.get('/library/%s/sections' % library['id']).get('sections') or [])
+                library_sections[str(library['id'])] = without_continue_watching(
+                    self.client.get('/library/%s/sections' % library['id']).get('sections') or [], home)
             except ApiError as error:
                 kodi.log_warning('No rows for library %s: %s' % (library.get('name'), error))
         request_rows = self.request_rows()

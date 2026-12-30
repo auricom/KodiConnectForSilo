@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Movies' and Shows' "Because you enjoy ..." rows: Silo's For You page, a row per taste."""
+"""Movies' and Shows' own rows: Silo's "Because you enjoy ..." ones (its For You page, a row
+per taste), no second Continue Watching, and landscape cards in the first."""
 import threading
 
 import pytest
@@ -121,15 +122,15 @@ def test_the_layout_names_the_row_and_gives_it_a_path():
 class Silo(object):
     """Silo's answers for a home with two libraries."""
 
-    def __init__(self, tastes=TASTES, problem=None):
-        self.rows, self.problem, self.asked = tastes, problem, []
+    def __init__(self, tastes=TASTES, problem=None, home=()):
+        self.rows, self.problem, self.home, self.asked = tastes, problem, list(home), []
 
     def get(self, path, **params):
         self.asked.append(path)
         for library in ('1', '2'):
             if path == '/library/%s/sections' % library:
                 return {'sections': SECTIONS[library]}
-        return {'sections': []}
+        return {'sections': self.home}
 
     def tastes(self):
         if self.problem:
@@ -244,6 +245,40 @@ def test_the_setting_counts_at_once(on):
     assert queued == ['layout']
     service.publish_layout()
     assert service.tastes == []
+
+
+# ----- the first row -----
+
+def test_continue_watching_is_homes_alone(on):
+    on['taste_rows'] = False
+    service = layout_of(Silo(home=[section('cw', 'continue_watching')]))
+    service.publish_layout()
+    assert [row for row, _ in service.page_sources['series']] == ['you', 'any']
+    assert service.layout['silo.series.1.title'] == 'you' and service.layout['silo.series.count'] == '2'
+    assert service.layout['silo.home.1.title'] == 'cw'
+
+
+def test_a_library_keeps_it_when_home_has_none(on):
+    service = layout_of(Silo(home=[section('list', 'collection')]))
+    service.publish_layout()
+    assert service.page_sources['series'][0] == ('next', '2')
+
+
+def test_the_room_it_leaves_is_a_tastes(on):
+    full = [section('next', 'continue_watching')] + [section('row%d' % n, 'collection') for n in range(6)]
+    for home, added in (([], 1), ([section('cw', 'continue_watching')], 2)):
+        rows = page('series', {'2': sync.without_continue_watching(full, home)})
+        assert len([row for row in rows if row.startswith('taste:')]) == added
+
+
+def test_a_library_pages_first_row_is_landscape_and_only_that_one():
+    layout = sync.skin_layout([section('list', 'collection')], [MOVIES, SHOWS], SECTIONS)
+    for name in ('movies', 'series'):
+        styles = [layout['silo.%s.%d.style' % (name, row)] for row in (1, 2, 3)]
+        assert styles == ['landscape', 'poster', 'poster']
+        # The path is under its style, the one a skin loads from.
+        assert layout['silo.%s.1.landscape' % name] and not layout['silo.%s.1.poster' % name]
+    assert layout['silo.home.1.style'] == 'poster'  # Home's are by their type, as before
 
 
 # ----- Silo's answers -----
