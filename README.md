@@ -14,7 +14,7 @@ Community project: not made or endorsed by the Silo team. Requires Kodi 20 (Nexu
   sheet, as Silo's own TV apps do, and the phone approves it: nothing to type. Or Kodi shows an 8-digit code
   to approve at `<your server>/activate` (OIDC sign-ins such as Pocket ID work). Servers on the local network
   are found without typing an address. Then choose a household profile; PIN profiles ask for the PIN.
-- **Movies and TV in Kodi's library.** Titles, plots, cast with photos, directors, writers, genres, studios,
+- **Movies and TV in Kodi's library.** Titles, taglines, plots, cast with photos, directors, writers, genres, studios,
   networks, countries, ratings (IMDb, TMDB and Rotten Tomatoes' critics), IMDb/TMDB/TVDB ids, artwork (poster, fanart, logo, clearart, banner, disc,
   landscape, season posters, episode stills), YouTube trailers and video/audio details (4K, HDR10, Dolby Vision,
   Atmos-capable tracks) so skins show the right flags. Each Silo library becomes a Kodi tag.
@@ -111,6 +111,8 @@ the same properties.
 - **Home's and Requests' cards:** each row's titles as `silo.<page>.<n>.<card>.<field>` in Silo's order, so a
   row draws at once: title and captions, the hero's details and its IMDb, TMDB and Rotten Tomatoes ratings, art, progress, and the marks
   below. Rows further down load through the plugin, whose items carry the same marks as `silo.*` properties.
+  `hero.tagline` is a film's or show's tagline; Kodi has no field for a show's, so its library items carry it as
+  the art entry `silotagline`.
 - **Marks:** `playcount` (a show with every episode watched counts as played), `new` (a show you've started
   with an unwatched episode aired in the last 7 days), `left` (a part-watched title's time left, or "Next
   Episode"), `dismiss` (removable from Continue Watching), `rank` (a numbered Top 10 row) and `place` (a title
@@ -135,12 +137,20 @@ the same properties.
   carries its hero's buttons: `recents.verb` (Resume, Watch or Open) for `tv.play`, `recents.start` (from the
   beginning) and `recents.remove` (an iPlayer programme leaves the BBC account's Continue watching too). A Silo
   title's card has Home's hero fields (`art.clearlogo`, `mpaa`, `badge1`-`3`, `dv`, the ratings and Home's
-  `hero.detail`) and the colour Home's card for the same title has (`tint`); the others' `hero.detail` says when they
+  `hero.tagline` and `hero.detail`), `hero.ends` (when it would end, resumed now) and the colour Home's card for the same title has (`tint`); the others' `hero.detail` says when they
   were last watched or opened.
 - **Keys:** with Skyline as the skin, the add-on installs keymaps in `userdata/keymaps`: Live TV's (OK the
   overlay, long OK the guide, Left recent channels, Right the mini guide), the player's (Back stops, or
   dismisses the pause screen), Home's (Menu and long OK open Silo's menu on every Skyline page) and the info
   page's Back (to the page it was reached from), and takes them away for any other skin.
+
+### A person's titles you don't have
+
+A person page's Not on server lists the rest of a person's films and shows from TMDB, most popular first, to request
+on Silo. Kodi asks TMDB for them only when you choose it, sending nothing but the person's TMDB number. Talk and news
+shows and titles with no date are left out, and shows they were a guest in come last.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## Direct paths
 

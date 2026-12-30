@@ -507,6 +507,7 @@ def show_fields(item):
     return {
         'title': item.get('title') or '',
         'plot': item.get('overview') or '',
+        'tagline': ' '.join((item.get('tagline') or '').split()),
         'status': item.get('show_status') or '',
         'sorttitle': item.get('sort_title') or item.get('title') or '',
         'mpaa': age_rating(item.get('content_rating')) or '',
@@ -735,6 +736,13 @@ def seconds_left(seconds):
     return '%d h %d min left' % (hours, rest) if rest else '%d h left' % hours
 
 
+def length_label(seconds):
+    """A running time, worded as the time left is: '2 h 9 min', '45 min', '2 h'; '' for none. In whole minutes, as
+    Kodi counts its own (ListItem.Duration(h) and (m)), so a skin's labels say the same."""
+    hours, minutes = divmod(int(seconds or 0) // 60, 60)
+    return ' '.join(part for part in ('%d h' % hours if hours else '', '%d min' % minutes if minutes else '') if part)
+
+
 # About what a skin's person page shows of a biography: seven of Skyline's lines (about 67 characters).
 BIO_LIMIT = 470
 
@@ -850,6 +858,14 @@ def season_path(show_id, season):
     return 'videodb://tvshows/titles/%d/%d/?tvshowid=%d' % (show_id, season or 0, show_id)
 
 
+def tagline(kind, details):
+    """A film's or show's tagline, on one line. Kodi keeps a film's; a show's is one of the hero's extras."""
+    text = details.get('tagline')
+    if kind == 'tvshow':
+        text = art_text((details.get('art') or {}).get('silotagline'))
+    return ' '.join((text or '').split())
+
+
 def skyline_properties(kind, details, show=None):
     """ListItem properties (silo.*) for the Skyline hero, from Kodi's JSON-RPC
     details of a movie, show or episode; `show` is the episode's show."""
@@ -863,6 +879,13 @@ def skyline_properties(kind, details, show=None):
             # page's season pills and episode rail.
             props['silo.show_path'] = 'videodb://tvshows/titles/%d/' % details['tvshowid']
             props['silo.season_path'] = season_path(details['tvshowid'], details.get('season'))
+    if kind == 'movie':
+        props['silo.length'] = length_label(details.get('runtime'))
+        # A film with no date from Silo has its year's first day in Kodi's library: no day to show.
+        premiered = details.get('premiered') or ''
+        props['silo.premiered'] = '' if premiered.endswith('-01-01') else short_date(premiered)
+    if kind != 'episode':
+        props['silo.tagline'] = tagline(kind, details)
     props['silo.mpaa'] = details.get('mpaa') or (show or {}).get('mpaa') or ''
     genres = details.get('genre') or (show or {}).get('genre') or []
     props['silo.genre'] = genres[0] if genres else ''
@@ -917,8 +940,9 @@ SIMILAR_LIMIT = 20
 # itself. Kodi loads every art type for a list's items, but of the unique ids
 # only the default one.
 # TMDB's score too: Kodi's lists carry only a title's default rating (IMDb's when it has one).
+# A show's tagline (silotagline): Kodi keeps only a film's. The sync writes it with the show.
 HERO_EXTRAS = ('silogenre', 'silocast', 'silobadge1', 'silobadge2', 'silobadge3', 'silotint', 'silotmdb',
-               'silortcritic', 'silodv')
+               'silortcritic', 'silodv', 'silotagline')
 
 
 def hero_extras(kind, details, tint='', dv=None):
@@ -930,13 +954,14 @@ def hero_extras(kind, details, tint='', dv=None):
     SkylineDVProfile), so its option needs no library rewrite."""
     if dv is None:
         dv = art_text((details.get('extras') or {}).get('silodv'))
-    details = dict(details, art=dict(details.get('art') or {}, silodv=dv))
+    line = art_text((details.get('extras') or {}).get('silotagline'))
+    details = dict(details, art=dict(details.get('art') or {}, silodv=dv, silotagline=line))
     props = skyline_properties(kind, details)
     return {'silogenre': props['silo.genre'], 'silocast': props['silo.cast'],
             'silobadge1': props.get('silo.badge1', ''), 'silobadge2': props.get('silo.badge2', ''),
             'silobadge3': props.get('silo.badge3', ''), 'silotint': tint or '',
             'silotmdb': props.get('silo.rating.tmdb', ''), 'silortcritic': props.get('silo.rating.rtcritic', ''),
-            'silodv': dv}
+            'silodv': dv, 'silotagline': props['silo.tagline'] if kind == 'tvshow' else ''}
 
 
 def similar_path(kind, genre, title):

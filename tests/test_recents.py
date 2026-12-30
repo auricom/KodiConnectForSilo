@@ -268,7 +268,7 @@ def test_the_rows(monkeypatch):
         'type': 'tv', 'label': 'Match of the Day', 'card.title': 'Match of the Day', 'card.sub': 'BBC One',
         'card.wide_sub': 'BBC One', 'hero.title': 'Match of the Day', 'hero.meta': 'BBC One',
         'hero.facts': 'BBC One  ·  Yesterday 22:30 – 23:50  ·  35 min left', 'hero.detail': 'Last watched yesterday',
-        'plot': 'Goals.', 'percent': '56', 'left': '35 min left', 'art.landscape': 'motd.jpg', 'art.fanart': 'motd.jpg',
+        'hero.ends': 'Ends 21:35', 'plot': 'Goals.', 'percent': '56', 'left': '35 min left', 'art.landscape': 'motd.jpg', 'art.fanart': 'motd.jpg',
         'tv.logo': 'one.png', 'tv.tag': 'CATCH UP',
         'tv.play': 'plugin://plugin.video.kodiconnectforsilo/?mode=recents_play&key=catchup:12:%d' % MOTD[0],
         'recents.verb': 'Resume',
@@ -323,6 +323,10 @@ def test_a_silo_title_and_hiding_it():
     assert (out['mpaa'], out['badge1'], out['badge2'], out['badge3'], out['dv']) == ('TV-MA', '4K', 'ATMOS', '', '8.1')
     assert out['rating.imdb'] == out['rating.tmdb'] == '' and set(recents.HOME_HERO) <= set(recents.CARD_FIELDS)
     # A card without Home's detail line or a logo: when it was last watched, and its title.
+    assert out['hero.ends'] == ''  # nothing to say when from
+    begun = recents.silo_card(card, 'episode', 77, NOW - 3600, NOW, {'position': 1000, 'total': 2920})
+    assert begun['hero.ends'] == 'Ends ' + time.strftime('%H:%M', time.localtime(NOW + 1920))
+    assert recents.silo_card(card, 'episode', 77, NOW, NOW, {'position': 0, 'total': 0})['hero.ends'] == ''
     bare = recents.silo_card({'card.title': 'Slow Horses'}, 'episode', 77, NOW - 3600, NOW)
     assert bare['hero.detail'].startswith('Last watched ') and bare['hero.title'] == 'Slow Horses'
     data = {'hidden': {'episode:77': NOW}}
@@ -738,6 +742,11 @@ def test_the_youtube_place_has_its_first_recommended_video_behind(monkeypatch, t
                           {'filetype': 'file', 'title': 'Grand Prix highlights', 'file': 'plugin://v',
                            'art': {'thumb': 't.jpg', 'landscape': 'l.jpg'}}]}
     monkeypatch.setattr(kodi, 'jsonrpc', jsonrpc)
+    there = []
+    monkeypatch.setattr('xbmc.getCondVisibility', lambda condition: 'plugin.video.youtube' in condition and bool(there),
+                        raising=False)
+    assert recents.youtube_recommended() is None and not asked  # not installed: Kodi would offer to install it
+    there.append(True)
     assert recents.youtube_recommended() == {'title': 'Grand Prix highlights', 'thumb': 'l.jpg'}
     assert asked == [recents.RECOMMENDED, shelf]
 

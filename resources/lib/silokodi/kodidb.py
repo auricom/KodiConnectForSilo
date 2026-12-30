@@ -357,6 +357,19 @@ class KodiVideoDB(object):
 
     # ----- the hero's extras (mapping.hero_extras) -----
 
+    def set_hero_extra(self, kodi_id, kodi_type, extra, text):
+        """One of a title's hero extras ('' for none); returns whether it had another."""
+        self.cursor.execute('SELECT url FROM art WHERE media_id = ? AND media_type = ? AND type = ?',
+                            (kodi_id, kodi_type, extra))
+        if [row[0] for row in self.cursor.fetchall()] == ([text] if text else []):
+            return False
+        self.cursor.execute('DELETE FROM art WHERE media_id = ? AND media_type = ? AND type = ?',
+                            (kodi_id, kodi_type, extra))
+        if text:
+            self.cursor.execute('INSERT INTO art(media_id, media_type, type, url) VALUES (?, ?, ?, ?)',
+                                (kodi_id, kodi_type, extra, text))
+        return True
+
     def hero_details(self, kodi_type):
         """{kodi id: details} for every movie or tvshow: its genres, ratings,
         first cast names (HERO_CAST) and stream details as Kodi's JSON-RPC

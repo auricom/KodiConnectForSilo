@@ -29,6 +29,8 @@ DV_NONE = 'dv_none'
 SEASONS_REPAIRED = 'seasons_repaired'
 # meta key: the films and shows written before their trailers were, still to get one (fill_trailers)
 TRAILERS_LEFT = 'trailers_left'
+# meta key: the shows written before their taglines were, still to get one (fill_taglines)
+TAGLINES_LEFT = 'taglines_left'
 EPISODE_DV_BATCH = 100  # episodes' details fetched and written per transaction
 EPISODE_DV_PAUSE = 2  # seconds between batches: about 3,800 details at once met Silo's rate limit
 
@@ -400,6 +402,9 @@ class Syncer(object):
         if self.db.meta(TRAILERS_LEFT) is None:  # a first sync has none yet: it writes them with the rest
             self.db.set_meta(TRAILERS_LEFT, [row['content_id'] for kind in ('movie', 'tvshow')
                                              for row in self.db.items(kind) if row['kodi_id'] is not None])
+        if self.db.meta(TAGLINES_LEFT) is None:
+            self.db.set_meta(TAGLINES_LEFT, [row['content_id'] for row in self.db.items('tvshow')
+                                             if row['kodi_id'] is not None])
         with self.writing() as kodi:
             kodi.setup_root_paths()
             if not self.db.meta('episode_dates_written'):
@@ -432,6 +437,7 @@ class Syncer(object):
         self.save_hero_extras()
         self.fill_episode_profiles()
         self.fill_trailers()
+        self.fill_taglines()
         self.progress(100, '')
         changed, self.changed = self.changed, self.changed or pending
         return changed
@@ -497,10 +503,24 @@ class Syncer(object):
             self.changed = True
 
     def fill_trailers(self):
-        """The trailers of films and shows written before trailers were, once:
-        only that field, from each one's details, a batch at a time. What's
-        left is kept, so a stop or a refusal carries on at the next sync."""
-        left = self.db.meta(TRAILERS_LEFT) or []
+        """The trailers of films and shows written before trailers were, once."""
+        filled = self.fill_from_details(TRAILERS_LEFT, lambda kodi, row, item: kodi.set_trailer(
+            row['kodi_id'], row['kind'], mapping.trailer_url(item)))
+        if filled:
+            self.log('Trailers: %d films and shows' % filled)
+
+    def fill_taglines(self):
+        """The taglines of shows written before taglines were, once (Silo's lists don't carry one)."""
+        filled = self.fill_from_details(TAGLINES_LEFT, lambda kodi, row, item: kodi.set_hero_extra(
+            row['kodi_id'], row['kind'], 'silotagline', mapping.show_fields(item)['tagline']))
+        if filled:
+            self.log('Taglines: %d shows' % filled)
+
+    def fill_from_details(self, key, write):
+        """Write one field (write: of a Kodi row, from its title's details; whether it changed) of the titles listed
+        under the meta key, a batch at a time: how many changed. What's left is kept, so a stop or a refusal carries on
+        at the next sync."""
+        left = self.db.meta(key) or []
         filled, first = 0, True
         while left:
             self.check_stop()
@@ -516,13 +536,12 @@ class Syncer(object):
                 for row, item in zip(rows, items):
                     if item and self._own(kodi, row['kind'], row['kodi_id'], (row['kodi_file_id'],),
                                           row['kodi_path_id']):
-                        filled += kodi.set_trailer(row['kodi_id'], row['kind'], mapping.trailer_url(item))
-                self.db.set_meta(TRAILERS_LEFT, left + unanswered)  # last, so one that never answers holds up none
+                        filled += write(kodi, row, item)
+                self.db.set_meta(key, left + unanswered)  # last, so one that never answers holds up none
             if unanswered:
                 break  # Silo is refusing (rate limit): the rest wait for the next sync
-        if filled:
-            self.log('Trailers: %d films and shows' % filled)
-            self.changed = True
+        self.changed = self.changed or filled > 0
+        return filled
 
     def sync_library(self, library):
         kind = (library.get('type') or '').lower()
@@ -974,6 +993,7 @@ class Syncer(object):
         kodi.set_tags(kodi_id, 'tvshow', [library.get('name')])
         local_art, remote_art = mapping.artwork(item, mapping.SHOW_ART, self.port)
         kodi.set_art(kodi_id, 'tvshow', local_art)
+        kodi.set_hero_extra(kodi_id, 'tvshow', 'silotagline', fields['tagline'])
         self.db.put(content_id=series_id, kind='tvshow', library_id=library_id, kodi_id=kodi_id,
                     kodi_path_id=path_id, fingerprint=mapping.fingerprint(card) if card else row.get('fingerprint'),
                     state=None)

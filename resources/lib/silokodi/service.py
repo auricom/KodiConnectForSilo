@@ -2163,7 +2163,8 @@ class Service(object):
                 cached = None if recents.hidden(data, kind, dbid, when) else self.details.get(kind, dbid)
                 if cached:
                     card = home_cards.card(kind, cached['details'], cached.get('show'), tints.get((kind, str(dbid)), ''))
-                    silo.append((when, recents.silo_card(card, kind, dbid, when, now)))
+                    silo.append((when, recents.silo_card(card, kind, dbid, when, now,
+                                                         cached['details'].get('resume'))))
             played = iplayer.played_at()
             with self.cards_lock:
                 channel_list = recents.channel_cards(self.home_cards, TV_RECENT_ROW)

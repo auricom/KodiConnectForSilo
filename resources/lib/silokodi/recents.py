@@ -39,13 +39,13 @@ CARDS = 12
 # From the beginning's action and Remove's, and a Silo title's hero as Home's
 # (HOME_HERO: its logo, age rating, quality badges and ratings).
 HOME_HERO = ('art.clearlogo', 'mpaa', 'badge1', 'badge2', 'badge3', 'dv', 'rating.imdb', 'rating.tmdb',
-             'rating.rtcritic')
+             'rating.rtcritic', 'hero.tagline')
 # A place card's preview (place_preview), which Skyline draws by its kind: 'match' (the two sides' badges
 # and the score) on the card; and hero.kind 'house': the Home page's sky (the weather now, read live) as the
 # hero's picture.
 PLACE_FIELDS = ('place.kind', 'place.badge1', 'place.badge2', 'place.score', 'hero.kind')
 CARD_FIELDS = ('type', 'dbid', 'dismiss', 'label', 'card.title', 'card.sub', 'card.wide_sub', 'hero.title', 'hero.meta',
-               'hero.facts', 'hero.detail', 'plot', 'tint', 'percent', 'left', 'art.landscape', 'art.fanart',
+               'hero.facts', 'hero.ends', 'hero.detail', 'plot', 'tint', 'percent', 'left', 'art.landscape', 'art.fanart',
                'tv.play', 'tv.logo', 'tv.recent', 'tv.tag', 'tv.icon', 'recents.verb', 'recents.start',
                'recents.remove') + HOME_HERO + PLACE_FIELDS
 # Silo's pages whose published cards (rows.py) carry a title's colour, Home's first.
@@ -446,6 +446,12 @@ def progress(position, total):
     return (str(int(100 * position / total)) if total else ''), seconds_left(total - position)
 
 
+def ends(position, total, now):
+    """When what's left of it would end, resumed now: 'Ends 15:10' ('' if none is left). OK on a card here plays it, so
+    the page says what a title's own page does; it's built again each minute it shows."""
+    return 'Ends %s' % kodi.clock(now + total - position) if total and total > position else ''
+
+
 def play_card(key, entry, now):
     """A catch-up programme's or kept highlights' card."""
     percent, left = progress(entry.get('position') or 0, entry.get('total') or 0)
@@ -464,6 +470,7 @@ def play_card(key, entry, now):
     return {'type': 'tv', 'label': title, 'card.title': title, 'card.sub': sub, 'card.wide_sub': sub,
             'hero.title': title, 'hero.meta': channel,
             'hero.facts': '  ·  '.join(part for part in (channel, when, left) if part),
+            'hero.ends': ends(entry.get('position') or 0, entry.get('total') or 0, now),
             'hero.detail': 'Last watched %s' % ago(entry.get('when'), now) if entry.get('when') else '',
             'plot': entry.get('plot') or '', 'percent': percent, 'left': left,
             'art.landscape': entry.get('art') or '', 'art.fanart': entry.get('art') or '',
@@ -472,11 +479,11 @@ def play_card(key, entry, now):
             'recents.remove': plugin_url('recents_remove', key=key)}
 
 
-def silo_card(card, kind, dbid, when, now):
+def silo_card(card, kind, dbid, when, now, resume=None):
     """A Silo title's Home card (rows.card) as a Recents card: a film's or
     a show's picture, what it is and its time left, and Home's hero: the
     logo standing in for the title, the age rating, Home's detail line (when
-    it aired, who's in it), the quality badges and the ratings."""
+    it aired, who's in it), the quality badges and the ratings. resume: Kodi's resume point, for when it would end."""
     left = card.get('left') or ''
     # As Home's Continue Watching card: the episode (a film's year), the time left under it.
     sub = card.get('card.wide_sub') or card.get('card.sub') or ''
@@ -489,6 +496,7 @@ def silo_card(card, kind, dbid, when, now):
            'hero.title': card['hero.title'] if 'hero.title' in card else card.get('card.title') or '',
            'hero.meta': '',
            'hero.facts': '  ·  '.join(part for part in (card.get('hero.facts') or '', left) if part),
+           'hero.ends': ends((resume or {}).get('position') or 0, (resume or {}).get('total') or 0, now),
            'hero.detail': card.get('hero.detail') or ('Last watched %s' % ago(when, now) if when else ''),
            'plot': card.get('plot') or '', 'tint': card.get('tint') or '', 'percent': card.get('percent') or '',
            'left': left, 'art.landscape': art, 'art.fanart': art, 'tv.play': play,
@@ -621,6 +629,9 @@ def youtube_recommended():
     """YouTube's first recommended video, as its TV screen's first row
     (the YouTube add-on's Recommended shelf): {'title', 'thumb'}, or None.
     Runs the add-on (about 4 s): from a background thread only."""
+    import xbmc
+    if not xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.youtube)'):
+        return None  # asking for a missing add-on's list has Kodi offer to install it
     shelves = (kodi.jsonrpc('Files.GetDirectory', directory=RECOMMENDED, media='video',
                             properties=['title', 'art'], limits={'start': 0, 'end': 2}) or {}).get('files') or []
     for shelf in shelves:

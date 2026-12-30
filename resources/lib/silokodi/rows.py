@@ -56,7 +56,8 @@ NEXT_EPISODE = 'Next Episode'
 CARDS = 20  # cards per row; Silo's rows go up to 50 (most hold 13-20), and each costs a skin's load time
 FIELDS = ('type', 'dbid', 'label', 'card.title', 'card.sub', 'card.wide_sub', 'hero.title', 'hero.meta',
           'hero.facts', 'rating.imdb', 'rating.tmdb', 'rating.rtcritic',
-          'hero.detail', 'plot', 'mpaa', 'badge1', 'badge2', 'badge3', 'dv', 'tint', 'percent', 'playcount', 'episodes_left', 'new', 'left', 'dismiss', 'rank', 'place',
+          'hero.tagline', 'hero.detail', 'plot', 'mpaa', 'badge1', 'badge2', 'badge3', 'dv', 'tint', 'percent', 'playcount',
+          'episodes_left', 'new', 'left', 'dismiss', 'rank', 'place',
           'art.poster', 'art.landscape', 'art.still', 'art.fanart', 'art.clearlogo', 'request.type', 'request.tmdb',
           'status.tint',
           'request.library', 'request.state', 'request.more', 'request.logo', 'request.from', 'request.to',
@@ -83,8 +84,10 @@ def card(kind, details, show=None, tint='', landscape=''):
         meta = ' · '.join(part for part in (code, title) if part)
         detail = ' · '.join(part for part in (props.get('silo.aired', ''), props.get('silo.cast', '')) if part)
     else:
-        meta = ' · '.join(part for part in (year, props.get('silo.genre', ''), rating_markup(props.get('silo.rating', '')))
-                          if part)
+        # A film's length; a show has none.
+        length = mapping.length_label(details.get('runtime'))
+        facts = ' · '.join(part for part in (year, length, props.get('silo.genre', '')) if part)
+        meta = ' · '.join(part for part in (facts, rating_markup(props.get('silo.rating', ''))) if part)
         detail = props.get('silo.cast', '')
     return {
         'type': kind, 'dbid': str(details.get('%sid' % kind) or details.get('id') or ''),
@@ -93,10 +96,12 @@ def card(kind, details, show=None, tint='', landscape=''):
         'card.sub': code if episode else year,
         'card.wide_sub': ' · '.join(part for part in (code, title) if part) if episode else year,
         'hero.title': '' if logo else (show_title if episode else title),
+        # The tagline, for a skin to show in place of the detail line (who's in it).
+        'hero.tagline': props.get('silo.tagline', ''),
         'hero.meta': meta, 'hero.detail': detail, 'plot': details.get('plot') or '',
         # The info line in parts, for a skin that shows the ratings' marks
         # (Skyline: IMDb's badge, TMDB's wordmark): an episode's has none.
-        'hero.facts': meta if episode else ' · '.join(part for part in (year, props.get('silo.genre', '')) if part),
+        'hero.facts': meta if episode else facts,
         'rating.imdb': '' if episode else props.get('silo.rating.imdb', ''),
         'rating.tmdb': '' if episode else props.get('silo.rating.tmdb', ''),
         'rating.rtcritic': '' if episode else props.get('silo.rating.rtcritic', ''),

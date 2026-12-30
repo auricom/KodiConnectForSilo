@@ -747,6 +747,7 @@ def person_page(content_id, name):
     """Open a Silo-style skin's person page (window 1195) for a title's cast
     member: the person's facts as Home window properties (silo.person.*);
     the page lists their titles itself (mode=widget&person=...)."""
+    from . import credits
     with working():
         answer = ask_service('command/person', timeout=15, id=content_id or '', name=name or '')
     if answer.get('error'):
@@ -755,6 +756,8 @@ def person_page(content_id, name):
     home = xbmcgui.Window(10000)
     for key in ('id', 'tmdb', 'name', 'bio', 'born', 'age', 'died', 'place', 'photo'):
         home.setProperty('silo.person.%s' % key, answer.get(key) or '')
+    # Whether the page can offer Not on server.
+    home.setProperty('silo.person.missing', '1' if credits.can_list(answer.get('tmdb')) else '')
     home.setProperty('silo.person.type', '')  # All
     xbmc.executebuiltin('ActivateWindow(1195)')
 
@@ -762,7 +765,14 @@ def person_page(content_id, name):
 def person_missing(base, handle, tmdb_id):
     """The person page's Not on server: titles to request (credits.py)."""
     from . import credits
-    for card in credits.missing(tmdb_id):
+    cards, problem = [], ''
+    try:
+        cards = credits.missing(tmdb_id)
+    except credits.NoAnswer as error:
+        kodi.log('Not on server: %s' % error)
+        problem = kodi.string(30424)
+    note_problem({'error': problem})
+    for card in cards:
         url = '%s?%s' % (base, urlencode({'mode': 'request', 'type': card['type'], 'tmdb': card['tmdb']}))
         xbmcplugin.addDirectoryItem(handle, url, request_listitem(card), isFolder=False)
     xbmcplugin.setContent(handle, 'videos')
@@ -1635,6 +1645,7 @@ def library_item(kind, kodi_id, shows=None, cached=None):
     if details.get('sorttitle'):
         tag.setSortTitle(details['sorttitle'])
     tag.setPlot(details.get('plot') or '')
+    tag.setTagLine(mapping.tagline(kind, details))
     if details.get('rating'):
         tag.setRating(float(details['rating']))
     # A show watched in full counts as played, as Kodi's own lists have it

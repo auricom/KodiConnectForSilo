@@ -409,6 +409,44 @@ def test_a_title_gone_since_needs_no_trailer(before_trailers, syncer, silo, quer
     assert syncer.db.meta('trailers_left') == []
 
 
+def taglines(query):
+    return dict(query("SELECT c00, url FROM art JOIN tvshow ON idShow = media_id "
+                      "WHERE media_type = 'tvshow' AND type = 'silotagline'"))
+
+
+def test_a_show_is_written_with_its_tagline_and_keeps_it(syncer, silo, query):
+    silo.shows['series-1']['tagline'] = 'Work is just\nwork.'
+    syncer.sync()
+    assert taglines(query) == {'Severance': 'Work is just work.'}
+    assert query('SELECT c03 FROM movie WHERE c00 = ?', ('Heat',)) == [('A crime saga',)]  # Kodi's own field
+    assert query("SELECT COUNT(*) FROM art WHERE media_type = 'movie' AND type = 'silotagline'") == [(0,)]
+    silo.calls[:] = []
+    syncer.sync()
+    assert taglines(query) == {'Severance': 'Work is just work.'} and not details_asked(silo)
+
+
+def test_shows_synced_before_get_only_their_tagline_once(syncer, silo, query, monkeypatch):
+    monkeypatch.setattr(sync_module, 'EPISODE_DV_PAUSE', 0)
+    syncer.sync()
+    assert taglines(query) == {}
+    syncer.db.set_meta('taglines_left', None)
+    silo.shows['series-1']['tagline'] = 'Please enjoy each floor equally.'
+    real_item, refused = silo.item, []
+
+    def rate_limited(content_id):
+        if not refused:
+            refused.append(content_id)
+            raise ApiError(429, 'rate_limited', 'Too many requests')
+        return real_item(content_id)
+    silo.item = rate_limited
+    syncer.sync()
+    assert taglines(query) == {} and syncer.db.meta('taglines_left') == ['series-1']  # asked again at the next sync
+    assert syncer.sync() is True  # Kodi's lists are told
+    assert taglines(query) == {'Severance': 'Please enjoy each floor equally.'}
+    silo.calls[:] = []
+    assert syncer.sync() is False and not details_asked(silo)
+
+
 def test_a_trailer_never_lands_on_another_titles_row(before_trailers, syncer, silo, query):
     # Thief's record names Heat's row, as a failed batch once left some.
     rows = {row['content_id']: row for row in syncer.db.items('movie')}

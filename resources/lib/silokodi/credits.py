@@ -2,63 +2,78 @@
 """A person's titles Silo doesn't have, for Skyline's person page to request.
 
 Silo only lists a person's titles in the library, so their other credits come
-from the TMDb Helper add-on when it's installed, as a skin's widget gets them:
-through its plugin path, so no TMDB key of our own. Kodi's library says which of
-them are here. Whether Silo can request one shows on its request page, when it's
-opened: asking first would take a request per title.
+from TMDB, all of them in one request. Kodi's library says which of them are
+here. Whether Silo can request one shows on its request page, when it's opened:
+asking first would take a request per title.
 """
 import sqlite3
 
-from . import kodi, kodidb
+import requests
 
-HELPER = 'plugin.video.themoviedb.helper'
-CREDITS = 'plugin://%s/?info=stars_in_both&tmdb_type=person&tmdb_id=%%s&page=%%d' % HELPER
-PROPERTIES = ['title', 'year', 'uniqueid', 'art', 'rating', 'plot', 'genre']
-MAX_PAGES = 3  # each is 20 films and 20 shows, most popular first
-ENOUGH = 24  # titles to show before asking for another page
-# A guest spot on one of these isn't the person's work.
-PASSING_THROUGH = {'talk', 'news'}
-REQUEST_TYPES = {'movie': 'movie', 'tvshow': 'series'}
+from . import kodi, kodidb, mapping
+
+# This add-on's own TMDB key (themoviedb.org, Settings, API: the short "API Key"). Every installed copy carries it, so it
+# is no secret; without one there's no Not on server.
+TMDB_KEY = ''
+ADDRESS = 'https://api.themoviedb.org/3/person/%s/combined_credits'
+TIMEOUT = 10
+LIMIT = 60  # ten rows of the page's grid
+GENRE_TALK, GENRE_NEWS = 10767, 10763
+PASSING_THROUGH = {GENRE_TALK, GENRE_NEWS}  # a guest spot on one of these isn't the person's work
+MADE_IT = {'Director', 'Creator'}  # behind the camera, what a person is looked up for
+GUEST_EPISODES = 2  # in this few episodes of a show, they're a guest: after the rest
+
+
+class NoAnswer(Exception):
+    """TMDB couldn't be asked, or wouldn't say."""
+
+
+def can_list(tmdb_id):
+    return bool(TMDB_KEY and tmdb_id)
 
 
 def missing(tmdb_id, database=None):
     """Cards (mapping.request_card's shape) for a person's titles not in Kodi's
-    library, most popular first."""
-    if not tmdb_id:
+    library, most popular first; NoAnswer when TMDB doesn't give them."""
+    if not can_list(tmdb_id):
         return []
-    cards, seen = [], set()
-    for page in range(1, MAX_PAGES + 1):
-        answer = kodi.jsonrpc('Files.GetDirectory', directory=CREDITS % (tmdb_id, page), media='video',
-                              properties=PROPERTIES) or {}
-        files = answer.get('files') or []
-        found = [card for card in (credit_card(entry) for entry in files) if card]
-        found = [card for card in found if (card['type'], card['tmdb']) not in seen]
-        seen.update((card['type'], card['tmdb']) for card in found)
-        here = in_library(found, database)
-        cards += [card for card in found if (card['type'], card['tmdb']) not in here]
-        if len(cards) >= ENOUGH or not any(is_next_page(entry) for entry in files):
-            break
-    return cards
+    answer = ask(tmdb_id)
+    made = [entry for entry in answer.get('crew') or [] if entry.get('job') in MADE_IT]
+    credits = sorted((answer.get('cast') or []) + made, key=lambda entry: (guest(entry), -(entry.get('popularity') or 0)))
+    cards = {}
+    for card in map(credit_card, credits):
+        if card:
+            cards.setdefault((card['type'], card['tmdb']), card)
+    here = in_library(list(cards.values()), database)
+    return [card for title, card in cards.items() if title not in here][:LIMIT]
+
+
+def ask(tmdb_id):
+    try:
+        reply = requests.get(ADDRESS % tmdb_id, params={'api_key': TMDB_KEY}, timeout=TIMEOUT)
+        reply.raise_for_status()
+        return reply.json()
+    except (requests.RequestException, ValueError) as error:
+        # Not the error itself: it names the address, key and all.
+        code = getattr(getattr(error, 'response', None), 'status_code', None)
+        raise NoAnswer('TMDB: %s' % (code or type(error).__name__))
+
+
+def guest(entry):
+    return entry.get('media_type') == 'tv' and 0 < (entry.get('episode_count') or 0) <= GUEST_EPISODES
 
 
 def credit_card(entry):
-    """TMDb Helper's entry as a request card; None for what can't be one: its
-    Next page entry, a title not out yet with no year, a talk show."""
-    kind = REQUEST_TYPES.get(entry.get('type'))
-    tmdb = (entry.get('uniqueid') or {}).get('tmdb')
-    if not kind or not tmdb or not entry.get('year'):
+    """TMDB's entry as a request card; None for what can't be one: a title not
+    out yet with no year, a talk show."""
+    kind = {'movie': 'movie', 'tv': 'series'}.get(entry.get('media_type'))
+    year = (entry.get('release_date') or entry.get('first_air_date') or '')[:4]
+    if not kind or not entry.get('id') or not year.isdigit() or entry.get('adult'):
         return None
-    if PASSING_THROUGH & {genre.lower() for genre in entry.get('genre') or []}:
+    if PASSING_THROUGH & set(entry.get('genre_ids') or []):
         return None
-    art = entry.get('art') or {}
-    return {'type': kind, 'tmdb': str(tmdb), 'title': entry.get('title') or entry.get('label') or '',
-            'year': entry['year'], 'overview': entry.get('plot') or '', 'poster': art.get('poster') or '',
-            'backdrop': art.get('fanart') or '', 'rating': round(float(entry.get('rating') or 0), 1),
-            'state': '', 'label': '', 'tint': '', 'requestable': True}
-
-
-def is_next_page(entry):
-    return entry.get('filetype') == 'directory' and 'info=stars_in_both' in (entry.get('file') or '')
+    return mapping.request_card(dict(entry, media_type=kind, tmdb_id=str(entry['id']), year=int(year),
+                                     title=entry.get('title') or entry.get('name') or '', request={'requestable': True}))
 
 
 def in_library(cards, database=None):
@@ -70,8 +85,8 @@ def in_library(cards, database=None):
         return set()
     connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)
     try:
+        # All of them, not the cards': a person can have more credits than SQLite takes in one question.
         return {('movie' if media == 'movie' else 'series', value) for media, value in connection.execute(
-            "SELECT media_type, value FROM uniqueid WHERE type = 'tmdb' AND media_type IN ('movie', 'tvshow') "
-            'AND value IN (%s)' % ', '.join('?' * len(cards)), [card['tmdb'] for card in cards])}
+            "SELECT media_type, value FROM uniqueid WHERE type = 'tmdb' AND media_type IN ('movie', 'tvshow')")}
     finally:
         connection.close()

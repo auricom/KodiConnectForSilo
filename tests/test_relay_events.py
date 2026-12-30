@@ -263,7 +263,7 @@ def test_skyline_properties_for_an_episode_and_a_show():
                     'silo.similar': mapping.similar_path('tvshow', 'Horror', ''),
                     'silo.rating.imdb': '', 'silo.rating.tmdb': '8.3',
                     'silo.version': '', 'silo.audio': '', 'silo.subtitles': 'None', 'silo.new': '',
-                    'silo.rating.rtcritic': ''}
+                    'silo.rating.rtcritic': '', 'silo.tagline': ''}
 
 
 def test_quality_badges_cover_common_files():

@@ -1209,3 +1209,7 @@ msgstr ""
 msgctxt "#30423"
 msgid "Customise menu"
 msgstr ""
+
+msgctxt "#30424"
+msgid "TMDB didn't answer. Try again in a moment."
+msgstr ""
