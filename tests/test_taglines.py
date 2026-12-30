@@ -27,8 +27,12 @@ def test_a_shows_tagline_is_the_text_kept_with_it():
             'art': {'silotagline': 'image://Listen%20closely%2c%20it%20said./'}}
     card = rows.card('tvshow', show)
     assert card['hero.tagline'] == 'Listen closely, it said.' and card['hero.facts'] == '2024 · Drama'
-    episode = rows.card('episode', dict(show, showtitle='The Signal', season=1, episode=2, runtime=3000), show)
-    assert episode['hero.tagline'] == '' and episode['hero.facts'] == 'S1 E2 · The Signal'
+    # An episode's card has it too: Kodi gives the show's art with the episode's.
+    said = {'tvshow.silotagline': show['art']['silotagline']}
+    episode = dict(show, showtitle='The Signal', season=1, episode=2, runtime=3000, art=said)
+    assert rows.card('episode', episode, show)['hero.tagline'] == 'Listen closely, it said.'
+    assert rows.card('episode', episode, show)['hero.facts'] == 'S1 E2 · The Signal'
+    assert rows.card('episode', dict(episode, art={}), show)['hero.tagline'] == ''
 
 
 def test_the_info_page_has_a_films_whole_date_but_not_a_made_up_one():

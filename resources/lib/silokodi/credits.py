@@ -14,7 +14,7 @@ from . import kodi, kodidb, mapping
 
 # This add-on's own TMDB key (themoviedb.org, Settings, API: the short "API Key"). Every installed copy carries it, so it
 # is no secret; without one there's no Not on server.
-TMDB_KEY = ''
+TMDB_KEY = '5265a73cdce20aad606ad18a4d982580'
 ADDRESS = 'https://api.themoviedb.org/3/person/%s/combined_credits'
 TIMEOUT = 10
 LIMIT = 60  # ten rows of the page's grid
@@ -39,7 +39,8 @@ def missing(tmdb_id, database=None):
         return []
     answer = ask(tmdb_id)
     made = [entry for entry in answer.get('crew') or [] if entry.get('job') in MADE_IT]
-    credits = sorted((answer.get('cast') or []) + made, key=lambda entry: (guest(entry), -(entry.get('popularity') or 0)))
+    credits = sorted((answer.get('cast') or []) + made,
+                     key=lambda entry: (passing(entry), -(entry.get('popularity') or 0)))
     cards = {}
     for card in map(credit_card, credits):
         if card:
@@ -59,8 +60,10 @@ def ask(tmdb_id):
         raise NoAnswer('TMDB: %s' % (code or type(error).__name__))
 
 
-def guest(entry):
-    return entry.get('media_type') == 'tv' and 0 < (entry.get('episode_count') or 0) <= GUEST_EPISODES
+def passing(entry):
+    """A guest spot, or being themselves (an awards show, a documentary): after the parts they played."""
+    guest = entry.get('media_type') == 'tv' and 0 < (entry.get('episode_count') or 0) <= GUEST_EPISODES
+    return guest or (entry.get('character') or '').startswith('Self')
 
 
 def credit_card(entry):

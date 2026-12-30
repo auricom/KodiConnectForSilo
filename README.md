@@ -111,8 +111,8 @@ the same properties.
 - **Home's and Requests' cards:** each row's titles as `silo.<page>.<n>.<card>.<field>` in Silo's order, so a
   row draws at once: title and captions, the hero's details and its IMDb, TMDB and Rotten Tomatoes ratings, art, progress, and the marks
   below. Rows further down load through the plugin, whose items carry the same marks as `silo.*` properties.
-  `hero.tagline` is a film's or show's tagline; Kodi has no field for a show's, so its library items carry it as
-  the art entry `silotagline`.
+  `hero.tagline` is a film's or show's tagline (an episode's is its show's); Kodi has no field for a show's, so its
+  library items carry it as the art entry `silotagline`, its episodes' as `tvshow.silotagline`.
 - **Marks:** `playcount` (a show with every episode watched counts as played), `new` (a show you've started
   with an unwatched episode aired in the last 7 days), `left` (a part-watched title's time left, or "Next
   Episode"), `dismiss` (removable from Continue Watching), `rank` (a numbered Top 10 row) and `place` (a title

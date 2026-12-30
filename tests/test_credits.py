@@ -83,6 +83,14 @@ def test_most_popular_first_with_guest_spots_after_the_rest(tmdb, kodi_db_path):
         ['Their show', 'Count not known', 'A small film', 'Long runner']
 
 
+def test_appearances_as_themselves_come_after_the_parts_they_played(tmdb, kodi_db_path):
+    assert titles(tmdb, kodi_db_path, [
+        entry('An awards show', 1, 'tv', popularity=90, episode_count=6, character='Self'),
+        entry('A documentary', 2, popularity=50, character='Self - Narrator'),
+        entry('Their film', 3, popularity=2, character='The Captain'), entry('Part not known', 4, popularity=1)]) == \
+        ['Their film', 'Part not known', 'An awards show', 'A documentary']
+
+
 def test_what_they_directed_counts_once_and_other_work_on_a_film_does_not(tmdb, kodi_db_path):
     assert titles(tmdb, kodi_db_path, [entry('Both', 1, popularity=3)],
                   [entry('Both', 1, popularity=3, job='Director'), entry('Directed', 2, popularity=2, job='Director'),

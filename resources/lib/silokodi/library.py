@@ -99,7 +99,8 @@ class DetailsCache(object):
         """Drop a title's details. A show's watched count follows its
         episodes: an episode's show goes too, show_id (from the add-on's
         records) or the cached episode's, or every show when neither is
-        known. Only a change marks the cache for saving."""
+        known. An episode's details hold its show's art, tagline and all:
+        a show's episodes go with it. Only a change marks the cache for saving."""
         with self.lock:
             entry = self.titles.pop((kind, kodi_id), None)
             dropped = entry is not None
@@ -113,6 +114,13 @@ class DetailsCache(object):
                 for key in shows:
                     del self.titles[key]
                 dropped = dropped or bool(shows)
+            elif kind == 'tvshow':
+                self.shows.pop(kodi_id, None)
+                episodes = [key for key, value in self.titles.items()
+                            if key[0] == 'episode' and (value.get('details') or {}).get('tvshowid') == kodi_id]
+                for key in episodes:
+                    del self.titles[key]
+                dropped = dropped or bool(episodes)
             if dropped:
                 self.dirty = True
 

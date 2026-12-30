@@ -860,10 +860,14 @@ def season_path(show_id, season):
 
 def tagline(kind, details):
     """A film's or show's tagline, on one line. Kodi keeps a film's; a show's is one of the hero's extras."""
-    text = details.get('tagline')
     if kind == 'tvshow':
-        text = art_text((details.get('art') or {}).get('silotagline'))
-    return ' '.join((text or '').split())
+        return show_tagline(details.get('art') or {})
+    return ' '.join((details.get('tagline') or '').split())
+
+
+def show_tagline(art):
+    """The tagline kept with a show's art; its episodes' art has it too, as Kodi gives them their show's (tvshow.*)."""
+    return ' '.join(art_text(art.get('silotagline') or art.get('tvshow.silotagline')).split())
 
 
 def skyline_properties(kind, details, show=None):

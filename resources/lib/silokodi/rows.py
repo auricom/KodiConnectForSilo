@@ -96,8 +96,8 @@ def card(kind, details, show=None, tint='', landscape=''):
         'card.sub': code if episode else year,
         'card.wide_sub': ' · '.join(part for part in (code, title) if part) if episode else year,
         'hero.title': '' if logo else (show_title if episode else title),
-        # The tagline, for a skin to show in place of the detail line (who's in it).
-        'hero.tagline': props.get('silo.tagline', ''),
+        # The tagline, for a skin to show in place of the detail line (who's in it). An episode's is its show's.
+        'hero.tagline': mapping.show_tagline(art) if episode else props.get('silo.tagline', ''),
         'hero.meta': meta, 'hero.detail': detail, 'plot': details.get('plot') or '',
         # The info line in parts, for a skin that shows the ratings' marks
         # (Skyline: IMDb's badge, TMDB's wordmark): an episode's has none.

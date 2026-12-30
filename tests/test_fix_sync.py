@@ -410,6 +410,21 @@ def test_an_uncached_episode_with_its_show_named_forgets_only_that_show():
     assert calls[3:] == [('tvshow', 9)]
 
 
+def test_a_shows_episodes_are_forgotten_with_it():
+    """They carry its art: a tagline new to the show stayed off its episodes' cards."""
+    cache, calls = counting_cache(episodes_show=9)
+    for key in (('tvshow', 9), ('tvshow', 10), ('episode', 1), ('episode', 2), ('movie', 9)):
+        cache.get(*key)
+    cache.forget('tvshow', 9)
+    for key in (('tvshow', 10), ('episode', 1), ('episode', 2), ('movie', 9)):
+        cache.get(*key)
+    assert calls[5:] == [('episode', 1), ('episode', 2)]
+    cache.dirty = False
+    cache.forget('tvshow', 10)
+    cache.get('episode', 1)
+    assert cache.dirty and calls[7:] == []  # another show's stay
+
+
 def test_forgetting_what_isnt_cached_leaves_the_cache_unchanged_and_clean():
     cache, calls = counting_cache()
     cache.get('tvshow', 9)
