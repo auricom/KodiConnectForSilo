@@ -88,6 +88,9 @@ rows instead, point skin widgets at the add-on:
 - **Silo home rows**: every row on the profile's Silo home screen (Popular on IMDb, Recently added,
   collections, recommendations...), each a folder usable as a widget
   (`plugin://plugin.video.kodiconnectforsilo/?mode=widget&section=<row id>`).
+- **Because you enjoy ...** (with Skyline): Silo's For You rows, one for each taste it finds in what you watch, rate and
+  favourite. Movies has its films and Shows its shows, up to two rows each after Recommended for You; they change as your
+  taste does. Silo's own rows always come first: a page with no room left gets none.
 - **Watchlist, Favourites and History**, kept between visits so they open at once.
 - **Coming Soon** (`section=comingsoon`): Silo's calendar for the next 14 days, each show you've started once
   with its next episode, soonest first, captioned "Tomorrow · S2 E5".
@@ -191,6 +194,7 @@ pair holds.
   every name a guide may use for a team.
 - **Playback -> Live sport groups** (with Skyline's TV page): a tick list of your playlist's groups for Live
   sport now; none ticked, every group. My teams always looks in every group.
+- **Playback -> Rows for what you enjoy on Movies and Shows** (on by default) turns the Because you enjoy rows off.
 - **Playback -> Top 10 rows** chooses which Home rows Skyline numbers, as Netflix's Top 10 (Skyline's own
   settings open the same choice). Until you choose: rows titled Trending This Week or IMDb Popular.
 - **Playback -> Say when a film has a scene in its credits** (on by default): see Scenes in a film's credits.

@@ -1213,3 +1213,11 @@ msgstr ""
 msgctxt "#30424"
 msgid "TMDB didn't answer. Try again in a moment."
 msgstr ""
+
+msgctxt "#30425"
+msgid "Rows for what you enjoy on Movies and Shows"
+msgstr ""
+
+msgctxt "#30426"
+msgid "Silo works out what you like from what you watch, rate and add to Favorites, and makes a row for each of your tastes (Because you enjoy Crime, Drama). Movies and Shows have up to two each, after Recommended for You, in skins that show Silo's rows, such as Skyline."
+msgstr ""

@@ -36,6 +36,15 @@ EPISODE_DV_PAUSE = 2  # seconds between batches: about 3,800 details at once met
 
 MOVIE_LIBRARY_TYPES = ('movies', 'mixed')
 SHOW_LIBRARY_TYPES = ('series', 'tv', 'tvshows', 'mixed')
+# A library page: the libraries whose rows it shows, and Kodi's kind for its titles.
+LIBRARY_PAGES = OrderedDict([('movies', (MOVIE_LIBRARY_TYPES, 'movie')), ('series', (SHOW_LIBRARY_TYPES, 'tvshow'))])
+LIBRARY_ROWS = 8  # the rows a skin has slots for on one (Skyline's PAGE_ROWS)
+# Silo's "Because you enjoy ..." rows (SiloClient.tastes), which only its For You page has: each is of films
+# and shows alike, so Movies gets its films and Shows its shows.
+TASTE = 'taste:'  # + the taste's key, then Kodi's kind: such a row's id
+TASTE_TYPE = 'because_you_enjoy'
+TASTE_ROWS = 2  # on a page, at most
+TASTE_TITLES = 10  # a page's share of a taste is a row from this many
 # Titles, and seasons, written per transaction: each commit to Kodi's
 # database cost the SHIELD about a third of a second, so fewer is faster.
 BATCH = 50
@@ -124,6 +133,44 @@ def home_row_items(page, section, db):
     return items
 
 
+def taste_counts(rows, db):
+    """The tastes page_sections chooses from: Silo's rows (SiloClient.tastes)
+    with how many of each one's titles Kodi has, by kind."""
+    tastes = []
+    for row in rows:
+        kinds = [item['type'] for item in home_row_items(row, TASTE_TYPE, db)]
+        tastes.append({'key': row['key'], 'title': row['title'],
+                       'counts': {kind: kinds.count(kind) for _, kind in LIBRARY_PAGES.values()}})
+    return tastes
+
+
+def page_sections(page, libraries, library_sections, tastes=()):
+    """A library page's rows as [(section, library)]: its libraries' own, one
+    library after another, and after Recommended for You (else last) the
+    profile's tastes with the most titles for the page (Silo makes a stronger
+    taste's row longer). They take only slots the page has free: none of
+    Silo's own rows goes for one."""
+    types, kind = LIBRARY_PAGES[page]
+    rows = [(section, library) for library in libraries if (library.get('type') or '').lower() in types
+            for section in library_sections.get(str(library['id'])) or []]
+    free = min(TASTE_ROWS, LIBRARY_ROWS - len(rows))
+    if not rows or free <= 0:
+        return rows
+    enough = [taste for taste in tastes if taste['counts'].get(kind, 0) >= TASTE_TITLES]
+    chosen = sorted(enough, key=lambda taste: -taste['counts'][kind])[:free]
+    at = next((place for place, (section, _) in enumerate(rows, 1)
+               if section.get('section_type') == 'recommended_for_you'), len(rows))
+    library = rows[at - 1][1]
+    return rows[:at] + [({'id': '%s%s:%s' % (TASTE, taste['key'], kind), 'title': taste['title'],
+                          'section_type': TASTE_TYPE}, library) for taste in chosen] + rows[at:]
+
+
+def taste_items(page, section, db):
+    """A taste row's titles of its page's kind (home_row_items), in Silo's order."""
+    kind = section.rsplit(':', 1)[-1]
+    return [item for item in home_row_items(page, TASTE_TYPE, db) if item['type'] == kind]
+
+
 # The skin's pages and row slots. Rows beyond MAX_ROWS are left out.
 MAX_ROWS = 18  # Silo's Home has up to 18 rows
 WIDE_SECTIONS = ('continue_watching', 'next_up', 'next_in_series')
@@ -190,7 +237,7 @@ def row_entry(section, library_id=None, library=None, ranked=()):
 PLUGIN_SORT = ('playlist', 'ascending', '')
 
 
-def skin_layout(home_sections, libraries, library_sections, request_rows=None, ranked=()):
+def skin_layout(home_sections, libraries, library_sections, request_rows=None, ranked=(), tastes=()):
     """The pages and rows a Silo-style skin shows, as Home window properties.
 
     home_sections:     Silo's home rows, in order
@@ -198,18 +245,17 @@ def skin_layout(home_sections, libraries, library_sections, request_rows=None, r
     library_sections:  {library id: that library's rows, in order}
     request_rows:      [(row key, title[, style])] for the Requests page, or None
     ranked:            ids of Home rows drawn as a Top 10 (style 'ranked')
+    tastes:            the profile's tastes (taste_counts), for the library pages
 
     Pages are Home plus one per library type present, as in Silo's top bar;
     a type with several libraries shows their rows one library after another.
     """
     pages = OrderedDict([('home', [row_entry(s, ranked=ranked) for s in home_sections])])
     collections = {}
-    for page, types in (('movies', MOVIE_LIBRARY_TYPES), ('series', SHOW_LIBRARY_TYPES)):
-        rows, ids = [], []
-        for library in libraries:
-            if (library.get('type') or '').lower() in types:
-                ids.append(str(library['id']))
-                rows += [row_entry(s, str(library['id']), library) for s in library_sections.get(str(library['id'])) or []]
+    for page, (types, _) in LIBRARY_PAGES.items():
+        ids = [str(library['id']) for library in libraries if (library.get('type') or '').lower() in types]
+        rows = [row_entry(section, str(library['id']), library)
+                for section, library in page_sections(page, libraries, library_sections, tastes)]
         if rows:
             pages[page] = rows
         # The page's libraries' collections, as Silo's Collections section.

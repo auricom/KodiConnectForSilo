@@ -34,7 +34,7 @@ from .store import Store
 from . import rows as home_cards
 from .library import DetailsCache
 from .personal import PersonalLists
-from .sync import MAX_ROWS, MOVIE_LIBRARY_TYPES, NEXT_EPISODE_SECTIONS, SHOW_LIBRARY_TYPES, Stopped, Syncer, also_in_cards, collection_cards, home_row_items, page_of, skin_layout
+from .sync import LIBRARY_PAGES, LIBRARY_ROWS, MAX_ROWS, NEXT_EPISODE_SECTIONS, TASTE, Stopped, Syncer, also_in_cards, collection_cards, home_row_items, page_of, page_sections, skin_layout, taste_counts, taste_items
 from .syncdb import SyncDB
 
 UNPAUSE_MIN = 5  # seconds paused before unpausing rewinds (unpause_back): a quick pause doesn't
@@ -110,7 +110,7 @@ PUBLISHED_PAGES = {'home': 20, 'movies': 20, 'series': 20, 'requests': 12}
 # Rows published per page: all a skin has slots for (Skyline's PAGE_ROWS), so
 # none loads through a plugin run. Home's past the fourth did, one at a time:
 # 8 s on a TV box after Kodi started and after every library change.
-PUBLISHED_ROWS = {'home': MAX_ROWS, 'movies': 8, 'series': 8, 'requests': 12}
+PUBLISHED_ROWS = {'home': MAX_ROWS, 'movies': LIBRARY_ROWS, 'series': LIBRARY_ROWS, 'requests': 12}
 # Rows published as Home window properties, which a skin writes into its
 # rows (Skyline's PUBLISHED_ROWS): the rest are playlist files (rows.FILE_CARDS).
 INLINE_ROWS = {'home': 4, 'movies': 4, 'series': 4, 'requests': 12}
@@ -128,9 +128,11 @@ DISCOVER_KEEP = 1800
 # watched flag), and asking for all 31 took about 4 s each time, one row (IMDb
 # Popular Shows) 2.2-2.6 s on its own. A catalog change, or another profile,
 # drops what's kept. Continue Watching, Because You Watched, Recommended for You,
-# custom filters (they may test watched) and Random are always asked for.
+# Because you enjoy, custom filters (they may test watched) and Random are always
+# asked for.
 KEPT_SECTIONS = ('collection', 'seasonal_themed', 'recently_added', 'recently_released')
 ROW_KEEP = 1800
+TASTE_SETTING = 'taste_rows'  # Movies' and Shows' "Because you enjoy ..." rows (read_tastes)
 # preload_pictures: the longest wait for Kodi to have a card's new picture, a
 # moment more to load it, and how long it stays up for the rows to take it.
 PRELOAD_WAIT = 2.5
@@ -473,6 +475,7 @@ class Monitor(xbmc.Monitor):
 
     def onSettingsChanged(self):
         self.service.sync_keymap()
+        self.service.note_taste_setting()
 
     def onNotification(self, sender, method, data):
         if jump.handle(sender, method):  # a skin's A-Z bar
@@ -638,6 +641,7 @@ class Service(object):
         self.rows_refreshed = 0  # when they last did
         self.priority_cards = False  # a stop's publish (Continue Watching) runs: rows reload after it
         self.discover_rows = {}  # (page, row id, library id) -> (when, cards): DISCOVER_KEEP
+        self.tastes, self.taste_rows_on = [], None  # the profile's tastes and TASTE_SETTING, as the layout last had them
         self.kept_rows = {}  # (row id, library id) -> (when, Silo's items): KEPT_SECTIONS, ROW_KEEP
         self.cards_lock = threading.Lock()
         self.preloads = 0  # preload_pictures' rounds: a later one keeps its pictures up
@@ -1664,7 +1668,10 @@ class Service(object):
 
     def _widget_items(self, section, library_id=None):
         asked = time.time()
-        if library_id:
+        taste = str(section).startswith(TASTE)
+        if taste:
+            page = self.client.taste(section.split(':')[1])
+        elif library_id:
             page = self.client.get('/library/%s/sections/%s/items' % (library_id, section))
         else:
             if not str(section).isdigit():
@@ -1678,6 +1685,8 @@ class Service(object):
         # and Silo sends the current one with its items.
         if page.get('title'):
             self.row_titles[(library_id or None, str(section))] = page['title']
+        if taste:
+            return taste_items(page, section, self.db)
         items = home_row_items(page, section, self.db)
         if not library_id:
             self.note_watching(section, page, items, asked)
@@ -1821,19 +1830,41 @@ class Service(object):
                 kodi.log_warning('No rows for library %s: %s' % (library.get('name'), error))
         request_rows = self.request_rows()
         self.ranked = home_cards.ranked_rows(kodi.setting('top10_rows') or '', home)
-        self.layout = skin_layout(home, libraries, library_sections, request_rows, self.ranked)
+        tastes = self.read_tastes()
+        self.layout = skin_layout(home, libraries, library_sections, request_rows, self.ranked, tastes)
         # Where each page's rows come from, in the layout's order, for its cards.
         self.page_sources = {'home': [(section['id'], None) for section in home if section.get('id')],
                              'requests': [(row[0], None) for row in request_rows or []]}
-        for page, types in (('movies', MOVIE_LIBRARY_TYPES), ('series', SHOW_LIBRARY_TYPES)):
-            self.page_sources[page] = [(section['id'], str(library['id'])) for library in libraries
-                                       if (library.get('type') or '').lower() in types
-                                       for section in library_sections.get(str(library['id'])) or []]
+        for page in LIBRARY_PAGES:
+            self.page_sources[page] = [(section['id'], str(library['id'])) for section, library
+                                       in page_sections(page, libraries, library_sections, tastes)]
         self.apply_layout()
         self.db.set_meta('layout', self.layout)
         self.db.set_meta('ranked', sorted(self.ranked))
         # The cards for this layout's rows are the caller's: the layout task
         # publishes them at once, a sync once it's done (run_sync).
+
+    def read_tastes(self):
+        """The profile's tastes for Movies' and Shows' "Because you enjoy ..."
+        rows (page_sections); none with TASTE_SETTING off. One failed answer
+        doesn't take the rows away: the last ones stand."""
+        self.taste_rows_on = kodi.setting_bool(TASTE_SETTING)
+        if not self.taste_rows_on:
+            self.tastes = []
+            return self.tastes
+        try:
+            self.tastes = taste_counts(self.client.tastes(), self.db)
+        except SignedOut:
+            raise
+        except (ApiError, requests.RequestException) as error:
+            kodi.log_warning('Could not read Silo\'s "Because you enjoy" rows: %s' % described(error))
+        return self.tastes
+
+    def note_taste_setting(self):
+        """TASTE_SETTING switched: Movies and Shows get or lose the rows now, not at the next sync."""
+        if self.taste_rows_on is not None and self.store.signed_in \
+                and kodi.setting_bool(TASTE_SETTING) != self.taste_rows_on:
+            self.enqueue('layout')
 
     def apply_layout(self, page=None):
         """Set the layout's Home window properties: all of them, or (page) only
@@ -2689,6 +2720,7 @@ class Service(object):
         """Every kept row (another profile's are its own)."""
         self.kept_rows.clear()
         self.discover_rows.clear()
+        self.tastes = []
 
     def publish_playing(self, content_id):
         """The playing title's details as a Silo-style skin's hero and info

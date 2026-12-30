@@ -316,6 +316,22 @@ class SiloClient(object):
     def item(self, content_id):
         return self.get('/catalog/items/%s' % content_id, **self.art_query())
 
+    def tastes(self):
+        """Silo's "Because you enjoy ..." rows, one per taste of the profile's
+        (in no order of strength): [{'key', 'title', 'items'}]. None for a new
+        profile, or a server without recommendations."""
+        try:
+            rows = self.get('/recommendations/for-you/rows', limit=50).get('items') or []
+        except ApiError as error:
+            if error.status in (403, 404):
+                return []
+            raise
+        return [row for row in rows if row.get('kind') == 'cluster' and row.get('key') and row.get('title')]
+
+    def taste(self, key):
+        """One of tastes' rows, as Silo has it now; no items once the taste is gone."""
+        return self.get('/recommendations/section/cluster', key=key)
+
     def seasons(self, series_id):
         # Not paged: one answer holds every season.
         return self.get('/catalog/series/%s/seasons' % series_id, **self.art_query()).get('items') or []
