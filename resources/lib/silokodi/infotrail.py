@@ -176,7 +176,11 @@ def restore(token, wanted, monitor=None):
         if not wait(lambda: loaded(CAST_ROW, int(cast)), ROW_WAIT) or xbmc.getInfoLabel('System.CurrentControlId') != start:
             return
         xbmc.executebuiltin('SetFocus(%d,%d,absolute)' % (CAST_ROW, int(cast)))
-        if wait(theirs, ROW_WAIT) and xbmc.getInfoLabel('System.CurrentControlId') == str(CAST_ROW):
+
+        def on_cast():
+            return xbmc.getInfoLabel('System.CurrentControlId') == str(CAST_ROW)
+        # Kodi moves the focus a moment later; the row can be theirs before that (the page opened a second time).
+        if wait(on_cast, ROW_WAIT) and wait(lambda: theirs() or not on_cast(), ROW_WAIT) and on_cast():
             xbmc.executebuiltin('SetFocus(%d,%d,absolute)' % (control, item))
         return
     if not wait(loaded, ROW_WAIT):

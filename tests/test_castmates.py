@@ -3,6 +3,7 @@
 under an info page's cast, and the player's Cast."""
 import os
 import sqlite3
+import time
 
 import pytest
 
@@ -145,3 +146,32 @@ def test_back_to_a_title_under_the_cast_asks_for_the_same_person():
     assert infotrail.picked('tok|73|4|') == {'token': 'tok', 'control': '73', 'item': 3}
     trail = infotrail.next_trail([], {'open': {'mode': 'info'}, 'token': 'tok'}, infotrail.picked('tok|73|4|1'), 'fresh')
     assert trail == [{'open': {'mode': 'info'}, 'control': '73', 'item': 3, 'cast': 0}]
+
+
+@pytest.mark.parametrize('leaves', [False, True])
+def test_back_lands_on_the_title_though_kodi_moves_the_focus_late(monkeypatch, leaves):
+    # The page opened a second time: its row is already that person's, and the
+    # highlight gets to them only after the call that asked for it.
+    done, now = [], {'focus': '308', 'asked': 0}
+
+    def label(name):
+        if name == 'System.CurrentControlId':
+            if now['asked']:
+                now['asked'] += 1
+                if now['asked'] > 4:
+                    now['focus'] = '308' if leaves else '70'
+            return now['focus']
+        return {'Container(70).NumItems': '9', 'Container(73).NumItems': '5', 'Container(70).ListItem.Label': 'Ann Lee',
+                'Container(73).ListItemAbsolute(3).Property(silo.with)': 'Ann Lee'}[name]
+
+    def builtin(what):
+        done.append(what)
+        now['asked'] = now['asked'] or 1
+    monkeypatch.setattr(infotrail, 'showing', lambda token: True)
+    monkeypatch.setattr(infotrail, 'ROW_WAIT', .2)
+    monkeypatch.setattr(infotrail, 'settled_focus', lambda monitor: '308')
+    monkeypatch.setattr(infotrail.xbmc, 'getInfoLabel', label, raising=False)
+    monkeypatch.setattr(infotrail.xbmc, 'executebuiltin', builtin, raising=False)
+    monitor = type('Monitor', (), {'abortRequested': lambda self: False, 'waitForAbort': lambda self, seconds: time.sleep(.005)})()
+    infotrail.restore('tok', {'control': '73', 'item': 3, 'cast': 1}, monitor)
+    assert done == ['SetFocus(70,1,absolute)'] + ([] if leaves else ['SetFocus(73,3,absolute)'])
