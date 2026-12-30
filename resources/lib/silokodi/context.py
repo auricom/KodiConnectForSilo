@@ -164,6 +164,10 @@ def place_menu(item='ListItem.%s', set_id=''):
                     shuffle=('set', set_id or label('DBID')))
         # Kodi's own menu would be for the film that stands for the set.
         found = ['open', 'shuffle'] + ([] if set_id else ['more'])
+    elif label('Property(home.type)') == 'set':  # Search's
+        card.update(sub=label('Property(home.card.sub)'), picture=label('Property(home.art.fanart)'),
+                    shuffle=('set', label('Property(home.dbid)')))
+        found = ['open', 'shuffle']
     elif folder.startswith('plugin://plugin.video.kodiconnectforsilo/') and 'section=collection' in folder:
         query = parse_qs(urlsplit(folder).query)
         card.update(sub=label('Property(home.card.sub)') or label('Plot'), picture=art('landscape', 'fanart'),
@@ -354,7 +358,8 @@ def list_menu():
     """Menu or long OK on Skyline's own list pages (zz_skyline_home.xml):
     Browse, Search, Collection and a person's titles. A library title gets
     Silo's side panel, as on Home, with Kodi's own menu under More options
-    (they are Kodi's list items, so they have one); a title Silo hasn't got,
+    (they are Kodi's list items, so they have one; Search's cards are the
+    add-on's own, finder.py, and have none); a title Silo hasn't got,
     Request and Details in the panel (request_menu); a box set, a collection
     or a genre, theirs (place_menu); anything else (a button, a letter),
     Kodi's own menu."""
@@ -365,15 +370,18 @@ def list_menu():
     item = 'Container(%s).ListItem.%%s' % focused
     if request_menu(item):
         return
-    kind, dbid = xbmc.getInfoLabel(item % 'DBType'), xbmc.getInfoLabel(item % 'DBID')
+    ours = xbmc.getInfoLabel(item % 'Property(home.type)')
+    kind = ours or xbmc.getInfoLabel(item % 'DBType')
+    dbid = xbmc.getInfoLabel(item % ('Property(home.dbid)' if ours else 'DBID'))
     set_id = folded_set(focused, item)
     if set_id or kind not in LIBRARY_TYPES or not dbid.isdigit() or int(dbid) <= 0:
         if not place_menu(item, set_id):
             xbmc.executebuiltin('Action(ContextMenu)')
         return
     from . import options
-    watched = xbmc.getCondVisibility('Integer.IsGreater(%s,0)' % (item % 'PlayCount'))
-    if not options.open_silo(kind, dbid, watched, bool(xbmc.getInfoLabel(item % 'Property(silo.dismiss)')), more=True):
+    watched = (bool(xbmc.getInfoLabel(item % 'Property(home.playcount)')) if ours else
+               xbmc.getCondVisibility('Integer.IsGreater(%s,0)' % (item % 'PlayCount')))
+    if not options.open_silo(kind, dbid, watched, bool(xbmc.getInfoLabel(item % 'Property(silo.dismiss)')), more=not ours):
         xbmc.executebuiltin('Action(ContextMenu)')
 
 

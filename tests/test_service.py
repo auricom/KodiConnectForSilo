@@ -211,13 +211,14 @@ def test_stopping_frees_the_relay_port_even_when_a_step_fails(logged):
     service = bare_service(
         relay=relay, stop_listener=lambda: done.append('events'), save_details=fail, pages=Pages(),
         cameras=type('Cameras', (), {'stop': lambda self: done.append('doorbell')})(),
+        finder=type('Finder', (), {'stop': lambda self: done.append('search')})(),
         playback=type('Playback', (), {'on_stopped': lambda self, seconds: done.append('playback')})(),
         player=type('Player', (), {'last_time': 12.0})(),
         db=type('DB', (), {'close': lambda self: done.append('database')})())
     started = time.time()
     service.shut_down(worker)
     assert time.time() - started < 5  # inside the time Kodi allows
-    assert done == ['doorbell', 'events', 'playback', 'database'] and service.pages.saved == 1
+    assert done == ['doorbell', 'events', 'search', 'playback', 'database'] and service.pages.saved == 1
     assert ('log_warning', "Stopping (timers): 'Service' object has no attribute 'timers_lock'") in logged
     assert ('log_warning', "Stopping (details): Unknown addon id 'plugin.video.kodiconnectforsilo'.") in logged
     again = socket.socket()

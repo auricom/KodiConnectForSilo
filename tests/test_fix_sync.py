@@ -472,6 +472,7 @@ def test_kodis_update_of_an_episode_forgets_only_its_show(syncer, silo):
         cache.get(*key)
     owner = type('Service', (), {})()
     owner.__dict__.update(details=cache, db=syncer.db, native_counts={}, home_cards_soon=lambda: None,
+                          finder=service_module.finder.Finder(None, 'info'),
                           kodi_updated=lambda update: None)
     monitor = service_module.Monitor.__new__(service_module.Monitor)
     monitor.service = owner

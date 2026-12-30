@@ -21,7 +21,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, fileio, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, finder, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -483,6 +483,8 @@ class Monitor(xbmc.Monitor):
             return
         if tracks.handle(sender, method):  # a skin's player sheet
             return
+        if self.service.finder.handle(sender, method):  # a skin's search page
+            return
         if method.endswith(upnext.PLAY_ACTION):
             # Up Next chose to play the next episode: open it as the library item.
             info = upnext.decode(data) or {}
@@ -677,6 +679,7 @@ class Service(object):
         self.tv_rows_due = 0  # when On now is rebuilt for a channel watched (0: not due)
         # Skyline's Recents page (recents.py): what plays and which places open.
         self.recents_tracker = recents.Tracker()
+        self.finder = finder.Finder(lambda words: self.request_cards('search:' + words))  # Skyline's search page
 
     def close_leftover_sessions(self):
         """Silo sessions the last run left open (Kodi killed or crashed while
@@ -762,6 +765,7 @@ class Service(object):
                  ('doorbell', self.cameras.stop),
                  ('relay', self.relay.stop),
                  ('events', self.stop_listener),
+                 ('search', self.finder.stop),
                  ('details', self.save_details),
                  ('pages', self.pages.save),
                  ('playback', lambda: self.playback.on_stopped(self.player.last_time)),

@@ -1221,3 +1221,7 @@ msgstr ""
 msgctxt "#30426"
 msgid "Silo works out what you like from what you watch, rate and add to Favorites, and makes a row for each of your tastes (Because you enjoy Crime, Drama). Movies and Shows have up to two each, after Recommended for You, in skins that show Silo's rows, such as Skyline."
 msgstr ""
+
+msgctxt "#30427"
+msgid "Clear recent searches"
+msgstr ""
