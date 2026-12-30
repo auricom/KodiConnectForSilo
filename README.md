@@ -271,6 +271,20 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.89.0 (2026-12-30)
+- **Skyline's menu is kept here:** your own items in Home's bar, their rows, submenus, icons and order, in place of the
+  Skin Shortcuts add-on, and the same for Kodi 21 and 22. A menu made with Skin Shortcuts is brought over the first time.
+  Holding OK on a folder or an add-on adds it to the menu, and Silo's Watchlist, Favorites and History can be chosen for
+  an item. A change shows without the skin reloading.
+- **The power menu too:** each of its entries can be switched off or moved, with up to eight of your own among them.
+- **Taglines, runtimes and end times:** shows' taglines are synced (Kodi has no field for one), an episode has its show's,
+  and Skyline shows them, how long a film runs ("2 h 9 min") and when a title would end. The shows you already have get
+  theirs at the first sync after the update.
+- **Not on server without another add-on:** a person's titles you don't have come straight from TMDB in one request, those
+  they directed or created too. It used to need TMDb Helper. Guest spots, and what they appear in as themselves, come last.
+- **Rows left blank by a power cut** fill again, and a power cut can no longer leave the add-on's saved files empty.
+- Recents no longer has Kodi offer to install YouTube when it has been removed.
+
 ### v0.88.0 (2026-12-30)
 - **Scenes in a film's credits:** as the credits of a film with a scene during or after them start, a note says so for ten
   seconds, in Skyline's own style or as a Kodi notice in another skin. The add-on asks Silo which films TMDB's keywords
