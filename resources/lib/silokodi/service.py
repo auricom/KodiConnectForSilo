@@ -20,7 +20,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -250,6 +250,7 @@ class Player(xbmc.Player):
         self.service = service
         self.last_time = None
         self.paused_at = None
+        self.credits_note = aftercredits.Note(service.later)
 
     def onPlayBackStarted(self):
         # Kodi tells this player of the theme tune (theme.py) too: its lowered
@@ -310,6 +311,7 @@ class Player(xbmc.Player):
             self.rewind(session)
             self.service.tell_upnext(session)
             self.show_markers(session)
+            self.credits_note.started(session, aftercredits.of_film(self.service.db, session.content_id))
             self.service.publish_playing(session.content_id)
             playeraudio.apply(session)
             subtitlebrightness.apply(self.service.client)
@@ -405,6 +407,7 @@ class Player(xbmc.Player):
         # The TV page's rows soon after (Continue watching on iPlayer takes
         # what was just watched; the BBC has it a few seconds later).
         self.service.tv_rows_due = time.time() + TV_AFTER_STOP  # the service's loop asks for them then
+        self.credits_note.clear()
         for kind in upnext.MARKER_KINDS:
             kodi.clear_property('markers.' + kind)
         for field in PLAYING_FIELDS + EPISODE_FIELDS:
@@ -442,6 +445,7 @@ class Player(xbmc.Player):
         except RuntimeError:
             return
         self.service.playback.on_tick(self.last_time, paused)
+        self.credits_note.tick(self.last_time)
         playersubs.save_choice(self.service, self.service.playback.active)
 
 

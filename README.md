@@ -71,6 +71,13 @@ the choice to play the next episode back, and the add-on opens it as the Kodi li
 no markers for keep Up Next's normal timing. For a film in a box set it sends the film and its credits start, for
 an Up Next that offers the set's next film; versions up to 1.5.1 ignore it.
 
+## Scenes in a film's credits
+
+As the credits of a film with a scene during or after them start, a note says so for ten seconds: Skyline's own, or a
+Kodi notice in another skin. TMDB's keywords mark those films (`duringcreditsstinger`, `aftercreditsstinger`), so one
+nobody has marked there gets none. Each sync asks Silo which they are, which needs Silo 0.24.0 or newer. The credits
+start at Silo's marker; without one, at the file's last chapter, or five minutes before the end.
+
 ## Widgets
 
 Kodi's own "In progress TV shows" lists every show with some but not all episodes watched. To see Silo's
@@ -174,6 +181,7 @@ pair holds.
   sport now; none ticked, every group. My teams always looks in every group.
 - **Playback -> Top 10 rows** chooses which Home rows Skyline numbers, as Netflix's Top 10 (Skyline's own
   settings open the same choice). Until you choose: rows titled Trending This Week or IMDb Popular.
+- **Playback -> Say when a film has a scene in its credits** (on by default): see Scenes in a film's credits.
 - **Playback -> Theme music on show pages** (on by default; Skyline's skin settings turn it off too).
 - **Sync -> Choose libraries** limits which Silo libraries are synced.
 - **Sync -> Save pictures ahead of time** (on by default): films' and shows' posters, logos and backgrounds, and the

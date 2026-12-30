@@ -5,6 +5,7 @@ import queue
 import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -148,6 +149,7 @@ def test_a_stopped_episode_refreshes_continue_watching_even_with_the_worker_busy
     service.playback = type('Playback', (), {'on_stopped': lambda self, seconds: session})()
     service.publish_home_cards_safely = published.set
     player = service_module.Player.__new__(service_module.Player)
+    player.credits_note = SimpleNamespace(clear=lambda: None)
     player.service, player.last_time = service, 1234.0
     player._ended()
     assert published.wait(2)  # its own thread: nothing queued holds it
@@ -161,6 +163,7 @@ def test_a_trailer_or_nothing_stopping_publishes_nothing(monkeypatch):
     service.playback = type('Playback', (), {'on_stopped': lambda self, seconds: None})()
     service.publish_home_cards_safely = lambda: pytest.fail('nothing of Silo played')
     player = service_module.Player.__new__(service_module.Player)
+    player.credits_note = SimpleNamespace(clear=lambda: None)
     player.service, player.last_time = service, None
     player._ended()
     assert service.tasks.empty()

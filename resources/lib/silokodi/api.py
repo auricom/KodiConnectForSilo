@@ -275,9 +275,18 @@ class SiloClient(object):
 
     def ids_with_resolution(self, library_id, media_type, resolution):
         """Content ids of a library's titles of one type ('movie', 'episode')
-        with a file at this resolution ('2160p'), from Silo's catalog query."""
+        with a file at this resolution ('2160p')."""
+        return self.ids_where(library_id, media_type, 'resolution', resolution)
+
+    def ids_with_keyword(self, library_id, media_type, keyword):
+        """Content ids of a library's titles with this TMDB keyword; an
+        ApiError from a Silo before 0.24.0, which has no such rule."""
+        return self.ids_where(library_id, media_type, 'keyword', keyword)
+
+    def ids_where(self, library_id, media_type, field, value):
+        """Content ids of a library's titles of one type whose field is value, from Silo's catalog query."""
         query = {'library_id': str(library_id), 'type': media_type, 'skip_total': True, 'limit': 100,
-                 'groups': [{'match': 'all', 'rules': [{'field': 'resolution', 'op': 'is', 'value': resolution}]}]}
+                 'groups': [{'match': 'all', 'rules': [{'field': field, 'op': 'is', 'value': value}]}]}
         cursor = None
         while True:
             page = self.post('/catalog/query', dict(query, cursor=cursor) if cursor else query)

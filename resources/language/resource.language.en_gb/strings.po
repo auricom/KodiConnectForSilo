@@ -997,3 +997,23 @@ msgstr ""
 msgctxt "#30368"
 msgid "Rating removed"
 msgstr ""
+
+msgctxt "#30369"
+msgid "Say when a film has a scene in its credits"
+msgstr ""
+
+msgctxt "#30370"
+msgid "A note as the credits start, for films with a scene during or after them. Which films have one comes from TMDB, through Silo 0.24.0 or newer."
+msgstr ""
+
+msgctxt "#30371"
+msgid "There's a scene during the credits"
+msgstr ""
+
+msgctxt "#30372"
+msgid "There's a scene after the credits"
+msgstr ""
+
+msgctxt "#30373"
+msgid "There are scenes during and after the credits"
+msgstr ""

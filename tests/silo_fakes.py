@@ -69,6 +69,7 @@ class FakeSilo(object):
         self.movies = {}
         self.box_sets = {}   # id -> {'id', 'title', 'members': [content_id], ...}
         self.box_set_error = None
+        self.keywords, self.keyword_error = {}, None  # {content id: TMDB keywords}
         self.shows = {}      # series_id -> item
         self.seasons_of = {}  # series_id -> [season]
         self.episodes_of = {}  # (series_id, number) -> [episode]
@@ -117,6 +118,12 @@ class FakeSilo(object):
             titles = []
         return [t['content_id'] for t in titles
                 if any(f.get('resolution') == resolution for f in t.get('versions') or t.get('files') or [])]
+
+    def ids_with_keyword(self, library_id, media_type, keyword):
+        if self.keyword_error:
+            raise self.keyword_error
+        return [t['content_id'] for t in (self.movies.values() if library_id == '1' and media_type == 'movie' else [])
+                if keyword in self.keywords.get(t['content_id'], ())]
 
     def box_set(self, box_set_id, library_id):
         self.calls.append(('box_set_detail', box_set_id))

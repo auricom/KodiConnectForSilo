@@ -16,7 +16,7 @@ import uuid
 
 import requests
 
-from . import fileio, mapping, subtitleprefs, upnext
+from . import aftercredits, fileio, mapping, subtitleprefs, upnext
 from .api import ApiError
 
 PROTOCOL = 3
@@ -207,6 +207,7 @@ class Session(object):
         self.last_report = 0
         self.failing = False  # a direct play's last write failed (DirectSession)
         self.markers = []
+        self.credits_from = None  # a film's credits' start in the source's seconds, marked or guessed (aftercredits)
         self.subtitles = []
         self.series_id = None
         self.pref_key = None
@@ -542,6 +543,7 @@ class PlaybackManager(object):
         session.subtitle_rules = subtitleprefs.rules(item)
         # Intro, recap and credits ranges, for Up Next's Skip button and popup.
         session.markers = upnext.markers(played, item)
+        session.credits_from = aftercredits.credits_from(played, item, session.markers)
         # The audio track Silo picks for this profile, which Kodi puts on as
         # it starts (a converted stream already carries it).
         if original and isinstance(played.get('effective_audio_track_index'), int):

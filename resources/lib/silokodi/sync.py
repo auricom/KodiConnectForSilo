@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from urllib.parse import quote, urlencode
 from concurrent.futures import ThreadPoolExecutor
 
-from . import mapping
+from . import aftercredits, mapping
 from .api import ApiError, SignedOut
 
 # meta key prefix: a title's details_fingerprint as last written by resync_item (quiet_unless_shown_changed)
@@ -598,6 +598,7 @@ class Syncer(object):
                         self.write_movie(kodi, item, library, fingerprint)
         self.apply_states(states)
         self.relabelled(library_id, 'movie')
+        self.save_credits_scenes(library_id)
         self.db.set_meta(DV_BACKFILL + library_id, True)  # every film now has its profile
         gone = [] if self.household else \
             [content_id for content_id in self.db.content_ids('movie', library_id) if content_id not in seen]
@@ -605,6 +606,17 @@ class Syncer(object):
             with self.writing() as kodi:
                 for row in filter(None, map(self.db.get, batch)):
                     self._remove_movie(kodi, row)
+
+    def save_credits_scenes(self, library_id):
+        """Keep which of a library's films have a scene during or after their
+        credits (aftercredits). An older Silo can't say: what's kept stays."""
+        try:
+            found = [set(self.scanning(self.client.ids_with_keyword(library_id, 'movie', keyword)))
+                     for _, keyword in aftercredits.KEYWORDS]
+        except ApiError as error:
+            self.log('Could not list films with a scene in their credits: %s' % error)
+            return
+        self.db.set_meta(aftercredits.META + library_id, aftercredits.scenes(*found))
 
     def _repair_movies(self, library_id):
         """Films Kodi has no row for, though this add-on's records say it has:
