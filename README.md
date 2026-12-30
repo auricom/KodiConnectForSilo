@@ -93,7 +93,8 @@ rows instead, point skin widgets at the add-on:
   with its next episode, soonest first, captioned "Tomorrow · S2 E5".
 
 Kodi's context menu on a Continue Watching or Next Up card offers **Remove from Continue Watching**: Silo
-hides it (an episode's whole show) until it is played again.
+hides it (an episode's whole show) until it is played again. With Skyline, a folder or an add-on has **Add to
+Skyline's menu**: an item of its own in Home's bar, a row on one, or an entry in one's submenu.
 
 Rows list the matching Kodi library items, so art, resume points and play behave as usual. In "what to watch
 next" rows a show stands for its next episode; elsewhere for the show. Titles not synced to Kodi are skipped.
@@ -213,6 +214,7 @@ pair holds.
 | Watchlist, Favourites, History | `personal.py` |
 | Live TV: recent channels, catch-up | `channels.py`, `catchup.py` |
 | Skyline's keymaps; context menu items | `keymap.py`, `context.py` |
+| Skyline's own menu items: kept, chosen, brought over from Skin Shortcuts | `menu.py`, `menupicker.py`, `oldmenu.py` |
 
 Items are written with add-on paths (`plugin://plugin.video.kodiconnectforsilo/movies/?mode=play&id=...`), so
 playing one asks the add-on, which starts a Silo session and hands Kodi the stream (with direct paths, Kodi gets

@@ -1017,3 +1017,155 @@ msgstr ""
 msgctxt "#30373"
 msgid "There are scenes during and after the credits"
 msgstr ""
+
+msgctxt "#30374"
+msgid "Add to Skyline's menu"
+msgstr ""
+
+msgctxt "#30375"
+msgid "A new item in the bar"
+msgstr ""
+
+msgctxt "#30376"
+msgid "A row on %s"
+msgstr ""
+
+msgctxt "#30377"
+msgid "An entry in %s's submenu"
+msgstr ""
+
+msgctxt "#30378"
+msgid "Added to the menu: %s"
+msgstr ""
+
+msgctxt "#30379"
+msgid "There's no room left in the menu"
+msgstr ""
+
+msgctxt "#30380"
+msgid "Choose what it opens"
+msgstr ""
+
+msgctxt "#30381"
+msgid "Choose a row"
+msgstr ""
+
+msgctxt "#30382"
+msgid "Kodi's pages"
+msgstr ""
+
+msgctxt "#30383"
+msgid "Ready-made rows"
+msgstr ""
+
+msgctxt "#30384"
+msgid "Delete %s?"
+msgstr ""
+
+msgctxt "#30385"
+msgid "Its rows and submenu go with it."
+msgstr ""
+
+msgctxt "#30386"
+msgid "Rename"
+msgstr ""
+
+msgctxt "#30387"
+msgid "Its name"
+msgstr ""
+
+msgctxt "#30388"
+msgid "In the bar"
+msgstr ""
+
+msgctxt "#30389"
+msgid "Posters"
+msgstr ""
+
+msgctxt "#30390"
+msgid "Wide cards"
+msgstr ""
+
+msgctxt "#30391"
+msgid "Automatic"
+msgstr ""
+
+msgctxt "#30392"
+msgid "List something else"
+msgstr ""
+
+msgctxt "#30393"
+msgid "Open something else"
+msgstr ""
+
+msgctxt "#30394"
+msgid "Power and updates"
+msgstr ""
+
+msgctxt "#30395"
+msgid "Type a Kodi command"
+msgstr ""
+
+msgctxt "#30396"
+msgid "Use all of it"
+msgstr ""
+
+msgctxt "#30397"
+msgid "Nothing to choose here"
+msgstr ""
+
+msgctxt "#30400"
+msgid "Star"
+msgstr ""
+
+msgctxt "#30401"
+msgid "Heart"
+msgstr ""
+
+msgctxt "#30402"
+msgid "Bookmark"
+msgstr ""
+
+msgctxt "#30403"
+msgid "Film"
+msgstr ""
+
+msgctxt "#30404"
+msgid "Television"
+msgstr ""
+
+msgctxt "#30405"
+msgid "Music"
+msgstr ""
+
+msgctxt "#30406"
+msgid "Pictures"
+msgstr ""
+
+msgctxt "#30407"
+msgid "Games"
+msgstr ""
+
+msgctxt "#30408"
+msgid "Sport"
+msgstr ""
+
+msgctxt "#30409"
+msgid "Play"
+msgstr ""
+
+msgctxt "#30410"
+msgid "Apps"
+msgstr ""
+
+msgctxt "#30411"
+msgid "Collection"
+msgstr ""
+
+msgctxt "#30412"
+msgid "Sparkle"
+msgstr ""
+
+msgctxt "#30413"
+msgid "List"
+msgstr ""

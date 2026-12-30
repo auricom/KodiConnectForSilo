@@ -8,6 +8,10 @@ import xbmcgui
 from . import kodi
 
 
+# The tabs of the viewer's own items on Skyline's Home (menu.FIRST_TAB), and their places.
+MENU_TABS = {'9031': '1', '9032': '2'}
+
+
 def ask_service(path, timeout=75, **query):
     """serviceclient's, loaded when first asked: most keys never ask the
     service."""
@@ -26,6 +30,11 @@ def home_menu():
     """Home's context menu key. A card of Home's published rows is the
     skin's, not a library item, so Kodi has no menu for it: a library
     title's gets Silo's card menu; anything else Kodi's."""
+    focused = xbmc.getInfoLabel('System.CurrentControlID')
+    if focused in MENU_TABS:  # an item of the viewer's own in the bar: its settings
+        kodi.set_property('menu.item', MENU_TABS[focused])
+        kodi.set_property('menu.from', 'bar')  # so Back returns to it
+        return xbmc.executebuiltin('ActivateWindow(1174)')
     recent = xbmc.getInfoLabel('ListItem.Property(home.tv.recent)')
     play = xbmc.getInfoLabel('ListItem.Property(home.tv.play)')
     if play:  # only the TV page's cards have one: the rest don't load tvrows

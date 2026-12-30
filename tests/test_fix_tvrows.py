@@ -328,14 +328,12 @@ def test_a_custom_row_keeps_its_items_when_kodi_cannot_list_it(monkeypatch, tmp_
 
 
 def test_a_row_no_longer_asked_for_is_forgotten_and_menu_rows_stay(monkeypatch, tmp_path):
-    from resources.lib.silokodi import customrows
+    from resources.lib.silokodi import customrows, menu
     saved = str(tmp_path / 'rows.json')
     listing = {'files': [{'label': 'A', 'file': 'f', 'filetype': 'file'}]}
     rows = customrows.CustomRows(list_directory=lambda path: listing, saved=saved)
-    monkeypatch.setattr(customrows, 'widget_paths', lambda text: ['plugin://menu/'])
-    monkeypatch.setattr(customrows.kodi, 'addon_data_dir', lambda: str(tmp_path))
-    (tmp_path / 'script.skinshortcuts').mkdir()
-    (tmp_path / 'script.skinshortcuts' / 'skin.silo.skyline.properties').write_text('[]')
+    menu_rows = {'now': ['plugin://menu/']}
+    monkeypatch.setattr(menu, 'row_paths', lambda: menu_rows['now'])
     for path in ('plugin://menu/', 'plugin://asked/?day=1', 'plugin://asked/?day=2'):
         rows.items(path)
     now = rows.asked['plugin://asked/?day=2']
@@ -345,9 +343,9 @@ def test_a_row_no_longer_asked_for_is_forgotten_and_menu_rows_stay(monkeypatch, 
     assert sorted(rows.kept) == ['plugin://asked/?day=2', 'plugin://menu/']
     again = customrows.CustomRows(list_directory=lambda path: 1 / 0, saved=saved)  # Kodi restarted
     assert again.asked['plugin://asked/?day=2'] == now  # its ask kept with it
-    (tmp_path / 'script.skinshortcuts' / 'skin.silo.skyline.properties').unlink()  # being written
+    menu_rows['now'] = None  # unread
     assert again.paths(now + customrows.FORGET) == ['plugin://menu/', 'plugin://asked/?day=2']
-    (tmp_path / 'script.skinshortcuts' / 'skin.silo.skyline.properties').write_text('[]')
+    menu_rows['now'] = ['plugin://menu/']
     assert again.paths(now + customrows.FORGET) == ['plugin://menu/']
 
 

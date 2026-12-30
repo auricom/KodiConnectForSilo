@@ -20,7 +20,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import aftercredits, bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, catchmeup, channels, commands, customrows, house, display, errors, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -700,6 +700,11 @@ class Service(object):
         except OSError as error:
             kodi.log_error('Cannot listen on 127.0.0.1:%d: %s' % (self.port, error))
             kodi.notify(kodi.string(30121) % self.port)
+        # The viewer's own items in Skyline's bar: before anything that waits for Silo.
+        try:
+            menu.start(xbmc.getSkinDir() == keymap.SKIN)
+        except Exception as error:  # never let it stop the service starting
+            kodi.log_warning('Menu: not read: %s' % error)
         self.close_leftover_sessions()
         subtitlebrightness.restore()  # Kodi stopped mid-film with a dimmed subtitle colour
         self.start_quickly()

@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Custom menus' rows, kept ready: Skyline's custom pages (a Skin Shortcuts
-menu item with widgets, Stuff say) loaded each row from its path as the page
+"""Custom menus' rows, kept ready: Skyline's custom pages (a menu item of the
+viewer's own with rows: menu.py) loaded each row from its path as the page
 opened, an add-on's list (1.4 s on a TV box, its Python started each time)
 or a network folder (a reconnect to the NAS, then its listing), one after
-another. The service lists every such row in the background (the menu's
-widgets, from Skin Shortcuts' properties file, and any row asked for),
-again every REFRESH, and the plugin's custom_row hands a row its items at
-once.
+another. The service lists every such row in the background (the menu's, and
+any row asked for), again every REFRESH, and the plugin's custom_row hands a
+row its items at once.
 
 Only add-on lists and folders are kept (CACHED): a row of Kodi's library
 (videodb://, library://) is quick already, and its items need their library
@@ -26,7 +25,6 @@ FORGET = 24 * 60 * 60  # a row the menus don't list, not asked for this long, is
 SAVED = 'custom_rows.json'  # the kept rows, so they're ready at once after Kodi restarts
 LIMIT = 40
 CACHED = ('plugin://', 'nfs://', 'smb://', '/')
-WIDGET = re.compile(r'^widgetPath(\.\d+)?$')
 RELOAD = re.compile(r'([?&]reload=)[^&]*')
 FIELDS = ['title', 'art', 'plot', 'runtime']  # what entries reads
 
@@ -36,29 +34,11 @@ def cacheable(path):
 
 
 def row_path(path):
-    """A row's address as it's kept and listed. Skin Shortcuts adds
-    &reload=$INFO[Window(Home).Property(...)] to an add-on widget's path: its
-    properties file keeps the placeholder, and the skin asks with it filled in
-    (empty, or whatever the property says then). That made one row two (or more)
-    rows here, each listed every REFRESH, its add-on's Python run each time (a
-    Favourites row twice, 2-3.4 s each, on a TV box). With the value emptied
-    they're one; the add-on is listed as the skin lists it today."""
+    """A row's address as it's kept and listed. One copied from another skin's
+    widget may end in &reload=<something that changes>: each value was a row of
+    its own here, listed every REFRESH, its add-on's Python run each time. With
+    the value emptied they're one."""
     return RELOAD.sub(r'\1', path or '')
-
-
-def widget_paths(text):
-    """Every widget path in Skin Shortcuts' properties file (a JSON list of
-    [menu, item, property, value]) that is kept here."""
-    try:
-        entries = json.loads(text)
-    except ValueError:
-        return []
-    paths = []
-    for entry in entries:
-        if isinstance(entry, list) and len(entry) == 4 and WIDGET.match(str(entry[2])) and cacheable(entry[3]) \
-                and row_path(entry[3]) not in paths:
-            paths.append(row_path(entry[3]))
-    return paths
 
 
 def video_thumb(path):
@@ -191,13 +171,9 @@ class CustomRows(object):
         return self.load(path) or []
 
     def paths(self, now=None):
-        """The menus' widget paths, then any other row asked for within FORGET."""
-        try:
-            with open(os.path.join(kodi.addon_data_dir(), 'script.skinshortcuts', 'skin.silo.skyline.properties'),
-                      encoding='utf-8') as handle:
-                known = widget_paths(handle.read())
-        except OSError:
-            known = None  # unread (Skin Shortcuts writing it): nothing is forgotten
+        """The menu's rows, then any other row asked for within FORGET."""
+        from . import menu
+        known = menu.row_paths()  # None: no menu to read, and nothing is forgotten
         now = now or time.time()
         with self.lock:
             # A row the skin asks with a path that then changes, or a page no

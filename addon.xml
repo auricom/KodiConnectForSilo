@@ -22,6 +22,10 @@
         <label>30210</label>
         <visible>[String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,episode) | String.IsEqual(ListItem.DBType,tvshow)] + [String.StartsWith(ListItem.FileNameAndPath,plugin://plugin.video.kodiconnectforsilo/) | String.StartsWith(ListItem.Path,plugin://plugin.video.kodiconnectforsilo/)]</visible>
       </item>
+      <item library="context_menu.py">
+        <label>30374</label>
+        <visible>!String.IsEmpty(Window(Home).Property(silokodi.menu.on)) + [Window.IsActive(videos) | Window.IsActive(music) | Window.IsActive(pictures) | Window.IsActive(programs)] + !ListItem.IsParentFolder + [ListItem.IsFolder | String.StartsWith(ListItem.FileNameAndPath,script://)] + ![String.IsEqual(ListItem.DBType,tvshow) | String.IsEqual(ListItem.DBType,season) | String.IsEqual(ListItem.DBType,movie) | String.IsEqual(ListItem.DBType,episode)]</visible>
+      </item>
     </menu>
   </extension>
   <extension point="xbmc.addon.metadata">

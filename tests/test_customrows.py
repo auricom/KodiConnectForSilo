@@ -3,19 +3,6 @@ import json
 from resources.lib.silokodi import customrows
 
 
-def test_the_menus_kept_rows_are_add_on_lists_and_folders():
-    text = json.dumps([
-        ['mainmenu', 'stuff', 'widgetPath', 'plugin://plugin.video.example/?mode=favourites'],
-        ['mainmenu', 'stuff', 'widgetPath.2', 'nfs://nas.example/volume1/share/random/'],
-        ['mainmenu', 'stuff', 'widgetPath.3', 'videodb://movies/titles/'],
-        ['mainmenu', 'stuff', 'widgetName', 'Favourites'],
-        ['stuff', 'x', 'translatedPath', 'plugin://plugin.video.example/'],
-        ['mainmenu', 'other', 'widgetPath', 'plugin://plugin.video.example/?mode=favourites']])
-    assert customrows.widget_paths(text) == ['plugin://plugin.video.example/?mode=favourites',
-                                             'nfs://nas.example/volume1/share/random/']
-    assert customrows.widget_paths('not json') == []
-
-
 def test_a_listing_becomes_the_rows_items():
     listing = {'files': [
         {'label': 'A film', 'file': 'plugin://plugin.video.example/?play=1', 'filetype': 'file',
@@ -130,21 +117,19 @@ def test_a_row_being_listed_is_waited_for_not_listed_twice(tmp_path):
 
 
 def test_a_row_is_one_row_whatever_its_reload_says(monkeypatch, tmp_path):
-    # Skin Shortcuts' file keeps &reload=$INFO[...]; the skin asks with it filled in.
+    # An address copied from another skin's widget, asked for with its reload filled in.
     placeholder = 'plugin://plugin.video.example/?mode=favourites&reload=$INFO[Window(Home).Property(widgetreload)]'
-    asked_by_skin = 'plugin://plugin.video.example/?mode=favourites&reload='
-    text = json.dumps([['mainmenu', 'stuff', 'widgetPath', placeholder]])
-    assert customrows.widget_paths(text) == [asked_by_skin]
+    kept = 'plugin://plugin.video.example/?mode=favourites&reload='
     assert customrows.row_path('plugin://a/?reload=5&x=1') == 'plugin://a/?reload=&x=1'
     assert customrows.row_path('nfs://nas/share/') == 'nfs://nas/share/'
     asked = []
     rows = customrows.CustomRows(list_directory=lambda path: asked.append(path) or {'files': [
         {'label': 'A', 'file': 'f', 'filetype': 'file'}]}, saved=str(tmp_path / 'rows.json'))
-    monkeypatch.setattr(rows, 'paths', lambda: customrows.widget_paths(text))
+    monkeypatch.setattr(rows, 'paths', lambda: [customrows.row_path(placeholder)])
     rows.refresh(now=1000)
-    assert [i['label'] for i in rows.items(asked_by_skin)] == ['A']
-    assert [i['label'] for i in rows.items(asked_by_skin.replace('reload=', 'reload=1765'))] == ['A']
-    assert asked == [asked_by_skin]  # listed once
+    assert [i['label'] for i in rows.items(kept)] == ['A']
+    assert [i['label'] for i in rows.items(kept.replace('reload=', 'reload=1765'))] == ['A']
+    assert asked == [kept]  # listed once
 
 
 def test_a_row_saved_under_two_addresses_is_read_back_as_one(tmp_path):

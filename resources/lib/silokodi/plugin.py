@@ -90,6 +90,10 @@ def run(argv):
         # Kodi's picture sizes for 4K menus (advancedsettings.xml), or back.
         from . import bigart
         return bigart.choose()
+    if mode == 'menu':
+        # Skyline's Customise menu page: the viewer's own items in its bar.
+        from . import menu
+        return menu.run(params)
     if mode in ('skin_state', 'skin_option'):
         # A skin's settings screen: how this add-on's screensaver and Kodi's
         # spoiler setting stand, or one switched (skinoptions).
