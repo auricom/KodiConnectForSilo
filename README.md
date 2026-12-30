@@ -277,6 +277,14 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.90.0 (2026-12-30)
+- **Because you enjoy ... (with Skyline):** Movies and Shows have rows from Silo's For You page, one for each taste it finds
+  in what you watch, rate and favourite: Movies its films, Shows its shows. Up to two rows a page, those with the most
+  titles, after Recommended for You. Their titles and headings change as your taste does. They only take room Silo's own
+  rows leave, and a taste with fewer than ten titles gets none. The new Playback setting *Rows for what you enjoy on
+  Movies and Shows* turns them off.
+- **One Continue Watching:** a library's own is left out of its page when Home has one, as its films and shows are the same.
+
 ### v0.89.0 (2026-12-30)
 - **Skyline's menu is kept here:** your own items in Home's bar, their rows, submenus, icons and order, in place of the
   Skin Shortcuts add-on, and the same for Kodi 21 and 22. A menu made with Skin Shortcuts is brought over the first time.
