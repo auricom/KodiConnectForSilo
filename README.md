@@ -75,8 +75,9 @@ an Up Next that offers the set's next film; versions up to 1.5.1 ignore it.
 
 As the credits of a film with a scene during or after them start, a note says so for ten seconds: Skyline's own, or a
 Kodi notice in another skin. TMDB's keywords mark those films (`duringcreditsstinger`, `aftercreditsstinger`), so one
-nobody has marked there gets none. Each sync asks Silo which they are, which needs Silo 0.24.0 or newer. The credits
-start at Silo's marker; without one, at the file's last chapter, or five minutes before the end.
+nobody has marked there gets none. The add-on asks Silo which they are each time it reads the whole library, which
+needs Silo 0.24.0 or newer. The credits start at Silo's marker; without one, at the file's last chapter, or five
+minutes before the end.
 
 ## Widgets
 
@@ -256,6 +257,12 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 `datetime.strptime` after its first use, so dates are parsed by hand.
 
 ## Changes
+
+### v0.88.0 (2026-12-30)
+- **Scenes in a film's credits:** as the credits of a film with a scene during or after them start, a note says so for ten
+  seconds, in Skyline's own style or as a Kodi notice in another skin. The add-on asks Silo which films TMDB's keywords
+  mark as it reads the whole library (Silo 0.24.0 or newer). The new Playback setting *Say when a film has a scene in its
+  credits* turns it off.
 
 ### v0.87.0 (2026-12-29)
 - **A show opens where you are in it:** its page, its Play and the pictures saved for it go by one rule, Silo's Continue

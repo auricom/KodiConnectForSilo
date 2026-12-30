@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.87.0" provider-name="im85288">
+<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.88.0" provider-name="im85288">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
     <import addon="script.module.requests" version="2.22.0"/>
@@ -37,7 +37,9 @@
       <icon>icon.png</icon>
     </assets>
     <reuselanguageinvoker>true</reuselanguageinvoker>
-    <news>0.87.0: A show's page opens on the episode you're up to, as Continue Watching does. With Skyline, long OK opens a menu on every card, and a title's opens at once. A list that's empty says why when Silo can't be reached, and a title marked watched meanwhile is sent once it's back. The watchlist, ratings and reminders say what they did.
+    <news>0.88.0: When a film has a scene during or after its credits, a note says so as they start. TMDB marks those films, and Silo 0.24.0 or newer passes it on. A Playback setting turns it off.
+
+0.87.0: A show's page opens on the episode you're up to, as Continue Watching does. With Skyline, long OK opens a menu on every card, and a title's opens at once. A list that's empty says why when Silo can't be reached, and a title marked watched meanwhile is sent once it's back. The watchlist, ratings and reminders say what they did.
 
 0.86.0: With Skyline, a title's page opens without waiting for the Silo server, and the odd page that took a second or more no longer does. A show's or episode's page has its episodes and their pictures as it opens. A letter chosen in a list sorted Z to A goes to the right place.
 
