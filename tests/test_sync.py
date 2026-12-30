@@ -441,7 +441,10 @@ def test_shows_synced_before_get_only_their_tagline_once(syncer, silo, query, mo
     silo.item = rate_limited
     syncer.sync()
     assert taglines(query) == {} and syncer.db.meta('taglines_left') == ['series-1']  # asked again at the next sync
+    syncer.touched.clear()
     assert syncer.sync() is True  # Kodi's lists are told
+    # And the cards: the service forgets the details it has saved of these (it kept showing them with no tagline).
+    assert syncer.touched == set(query("SELECT 'tvshow', idShow FROM tvshow"))
     assert taglines(query) == {'Severance': 'Please enjoy each floor equally.'}
     silo.calls[:] = []
     assert syncer.sync() is False and not details_asked(silo)

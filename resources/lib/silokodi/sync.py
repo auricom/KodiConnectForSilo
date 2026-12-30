@@ -511,8 +511,12 @@ class Syncer(object):
 
     def fill_taglines(self):
         """The taglines of shows written before taglines were, once (Silo's lists don't carry one)."""
-        filled = self.fill_from_details(TAGLINES_LEFT, lambda kodi, row, item: kodi.set_hero_extra(
-            row['kodi_id'], row['kind'], 'silotagline', mapping.show_fields(item)['tagline']))
+        def write(kodi, row, item):
+            changed = kodi.set_hero_extra(row['kodi_id'], row['kind'], 'silotagline', mapping.show_fields(item)['tagline'])
+            if changed:
+                self.touched.add((row['kind'], row['kodi_id']))  # its card shows it: the saved details are looked up again
+            return changed
+        filled = self.fill_from_details(TAGLINES_LEFT, write)
         if filled:
             self.log('Taglines: %d shows' % filled)
 
