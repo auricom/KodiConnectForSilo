@@ -2680,8 +2680,11 @@ class Service(object):
                 # A request card's tint is its status colour (Available's green), not
                 # the poster's: there the card takes the title's own (silotint).
                 tint = '' if page == 'requests' else source.get('tint')
-                card = home_cards.card(kind, cached['details'], cached.get('show'), tint,
-                                       self.series_art(source))
+                wide = self.series_art(source)
+                if page in LIBRARY_PAGES and not wide:
+                    # An episode in a library page's landscape row: its show's art, as Home's have.
+                    wide = (cached['details'].get('art') or {}).get('tvshow.fanart') or ''
+                card = home_cards.card(kind, cached['details'], cached.get('show'), tint, wide)
                 if source.get('next') and not card['left']:
                     card['left'] = home_cards.NEXT_EPISODE
                 if source.get('dismiss'):
