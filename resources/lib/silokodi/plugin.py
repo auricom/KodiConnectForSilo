@@ -1354,7 +1354,10 @@ def info(kind, dbid, how='fresh', restore=None):
             videos, also = extra.get('videos'), extra.get('also_in')
             listitem.setProperty('silo.tint', extra.get('tint') or '')
             # Its colours as Silo's apps lay them on the page (pagefacts.page_colours).
-            listitem.setProperties(extra.get('page_colours') or pagefacts.page_colours({}))
+            # Silo hasn't said yet: the title's own tint, kept in the library, is the first of them.
+            art = details.get('art') or {}
+            tint = mapping.art_text(art.get('silotint') or art.get('tvshow.silotint'))
+            listitem.setProperties(extra.get('page_colours') or pagefacts.page_colours({'base': tint} if tint else {}))
             # A Silo-style skin's Trailer button plays this through the YouTube
             # add-on (or offers to install it); its Watchlist button toggles.
             listitem.setProperty('silo.trailer', extra.get('trailer') or '')

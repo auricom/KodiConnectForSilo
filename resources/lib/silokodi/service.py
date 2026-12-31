@@ -2811,7 +2811,7 @@ class Service(object):
             return None
         top = next((t for t in titles if t.get('backdrop_path')), {})
         return {'backdrop': mapping.TMDB_IMAGES + 'w1280' + top['backdrop_path'] if top else '',
-                'tint': mapping.ambient_tint(top.get('poster_thumbhash') or '') if top else ''}
+                'tint': mapping.card_tint(top)}
 
     def series_art(self, source):
         """A Continue Watching or Next Up episode's wide art as Silo's apps

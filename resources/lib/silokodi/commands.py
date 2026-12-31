@@ -125,7 +125,7 @@ def page_answer(service, content_id, opening=False):
     rating. A part Silo doesn't give is left out. opening: the page is, and
     has the show's theme tune."""
     item = service.client.item(content_id)
-    answer = {'tint': mapping.ambient_tint(item.get('poster_thumbhash') or ''),
+    answer = {'tint': mapping.card_tint(item),
               'trailer': mapping.trailer_key(item), 'series': item.get('series_id') or ''}
     # The page's colours as Silo's apps sample them, from the backdrop (else the poster).
     colours = pagefacts.tints(item.get('backdrop_thumbhash') or item.get('poster_thumbhash') or '')

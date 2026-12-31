@@ -120,7 +120,7 @@ def home_row_items(page, section, db):
         row = row or db.get(card.get('content_id'))
         if row and row['kind'] in ('movie', 'episode', 'tvshow') and row.get('kodi_id'):
             item = {'type': row['kind'], 'kodi_id': row['kodi_id'],
-                    'tint': mapping.ambient_tint(card.get('poster_thumbhash') or '')}
+                    'tint': mapping.card_tint(card)}
             if next_episode and row['kind'] == 'episode' and card.get('backdrop_url'):
                 item.update(backdrop=card['backdrop_url'], content_id=row['content_id'])
             if next_episode:
@@ -651,7 +651,7 @@ class Syncer(object):
         for card in self.scanning(self.client.catalog(library_id, 'movie')):
             content_id = card['content_id']
             seen.add(content_id)
-            self.tints[content_id] = mapping.ambient_tint(card.get('poster_thumbhash') or '')
+            self.tints[content_id] = mapping.card_tint(card)
             row = self.db.get(content_id)
             fingerprint = mapping.fingerprint(card)
             if not self._unchanged(row, card, fingerprint) or row['library_id'] != library_id \
@@ -890,7 +890,7 @@ class Syncer(object):
         for card in self.scanning(series_cards):
             series_id = card['content_id']
             seen_series.add(series_id)
-            self.tints[series_id] = mapping.ambient_tint(card.get('poster_thumbhash') or '')
+            self.tints[series_id] = mapping.card_tint(card)
             row = self.db.get(series_id)
             if not self._unchanged(row, card) or row['library_id'] != library_id:
                 changed_series.append(card)

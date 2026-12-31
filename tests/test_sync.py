@@ -548,6 +548,20 @@ def test_ambient_tint_is_the_thumbhash_average_at_silo_luminance():
     assert abs(0.2126 * red + 0.7152 * green + 0.0722 * blue - 0.22) < 0.01
     assert ambient_tint('') == '' and ambient_tint('!!') == '' and ambient_tint(None) == ''
 
+
+def test_a_cards_tint_is_its_own_pages_colour():
+    # From the backdrop, as the page's colours: Home's full-screen artwork and the page it opens have one shade.
+    from resources.lib.silokodi import mapping, pagefacts
+    poster, backdrop = 'U9cNLQhmeH+HSIhoh3Znd0hwlgVn', 'HBkSHYSIeHiPiHh8eJd4eTN0EEQG'
+    tint = mapping.card_tint({'poster_thumbhash': poster, 'backdrop_thumbhash': backdrop})
+    page = pagefacts.tints(backdrop)['base']
+    assert tint != TOY_STORY_TINT
+    assert all(abs(int(tint[i:i + 2], 16) - int(page[i:i + 2], 16)) <= 4 for i in (2, 4, 6)), (tint, page)
+    # A server that gives none, or none that can be read, for the backdrop: the poster's.
+    assert mapping.card_tint({'poster_thumbhash': poster}) == TOY_STORY_TINT
+    assert mapping.card_tint({'poster_thumbhash': poster, 'backdrop_thumbhash': '!!'}) == TOY_STORY_TINT
+    assert mapping.card_tint({}) == ''
+
 def test_home_rows_map_to_library_items(syncer, query):
     from resources.lib.silokodi.sync import home_row_items
     syncer.sync()

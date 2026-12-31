@@ -846,9 +846,8 @@ def title_videos(item):
 def ambient_tint(thumbhash):
     """Silo's ambient page tint for a title as Kodi's ARGB hex ('' if none): the
     average colour a thumbhash carries in its header, scaled to a luminance of
-    0.22 as Silo's TV apps do (dark art lifted, bright art dimmed). Silo samples
-    the backdrop; its API only has the poster's thumbhash, which shares the
-    title's palette."""
+    0.22 as Silo's TV apps do (dark art lifted, bright art dimmed). The same as
+    pagefacts.tints' base, but for a step or two, at a thousandth of its time."""
     try:
         raw = base64.b64decode(thumbhash.replace('-', '+').replace('_', '/') + '=' * (-len(thumbhash) % 4))
     except (AttributeError, ValueError, TypeError):
@@ -869,6 +868,13 @@ def ambient_tint(thumbhash):
         return ''
     scale = target / luminance if luminance > target else max(1.0, target / max(luminance, 0.05))
     return 'FF%02X%02X%02X' % tuple(int(round(min(1.0, c * scale) * 255)) for c in (red, green, blue))
+
+
+def card_tint(card):
+    """A Silo card's ambient tint: its backdrop's, as its own page's colours
+    are, so a skin's Home and that page agree; the poster's where a server
+    gives no colour for the backdrop."""
+    return ambient_tint(card.get('backdrop_thumbhash') or '') or ambient_tint(card.get('poster_thumbhash') or '')
 
 
 def season_path(show_id, season):
