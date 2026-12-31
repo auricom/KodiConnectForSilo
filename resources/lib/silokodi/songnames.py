@@ -39,7 +39,7 @@ def cut(text, room):
         kept = kept[:-1]
     if text[len(kept):][:1] != ' ' and len(kept.rpartition(' ')[0]) > len(kept) // 2:  # whole words, unless the last is most of it
         kept = kept.rpartition(' ')[0]
-    return kept.rstrip(u' ([-,\u00b7') + MORE
+    return kept.rstrip(u' ([-,&\u00b7') + MORE
 
 
 def one_line(title, room):

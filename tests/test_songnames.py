@@ -29,3 +29,7 @@ def test_the_room_is_kept():
     for title in (LONG * 3, 'WWW MMM ' * 20, u'\u97f3\u697d' * 30, u'\u00c9t\u00e9 ' * 30):
         assert songnames.width(songnames.cut(title, 14)) <= 14
         assert songnames.cut(title, 14).endswith(u'\u2026')
+
+
+def test_no_joining_word_is_left_at_the_end():
+    assert songnames.cut('Somebody Long Named & Another', 14) == u'Somebody Long Named\u2026'
