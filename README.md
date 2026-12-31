@@ -234,6 +234,7 @@ pair holds.
 | Live TV: recent channels, catch-up | `channels.py`, `catchup.py` |
 | Skyline's keymaps; context menu items | `keymap.py`, `context.py` |
 | Skyline's own menu items: kept, chosen, brought over from Skin Shortcuts | `menu.py`, `menupicker.py`, `oldmenu.py` |
+| The order of the buttons in Skyline's bar | `barorder.py` |
 | What Skyline's power button opens | `powermenu.py` |
 
 Items are written with add-on paths (`plugin://plugin.video.kodiconnectforsilo/movies/?mode=play&id=...`), so

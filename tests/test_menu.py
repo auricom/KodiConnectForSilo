@@ -131,28 +131,24 @@ def test_the_rows_kept_ready_are_the_menus(home, tmp_path, monkeypatch):
 
 def test_items_and_what_they_hold_are_moved_and_taken_out(home):
     menu.save([item('One', rows=[ROW, CLIPS]), item('Two')])
-    menu.run({'do': 'move', 'item': '1', 'by': 'down'})
-    assert [entry['name'] for entry in menu.load()] == ['Two', 'One']
-    menu.run({'do': 'move', 'item': '1', 'by': 'up'})  # already first
-    assert [entry['name'] for entry in menu.load()] == ['Two', 'One']
-    menu.run({'do': 'list_move', 'item': '2', 'n': '2', 'by': 'up'})
-    assert [row['name'] for row in menu.load()[1]['rows']] == ['Clips', 'New films']
-    assert home['silokodi.menu.2.row.1.title'] == 'Clips'
-    menu.run({'do': 'cards', 'item': '2', 'n': '1'})
-    assert home['silokodi.menu.2.row.1.cards'] == 'Posters'
-    menu.run({'do': 'cards', 'item': '2', 'n': '1'})
-    assert home['silokodi.menu.2.row.1.style'] == 'landscape'
-    menu.run({'do': 'cards', 'item': '2', 'n': '1'})
-    assert home['silokodi.menu.2.row.1.cards'] == 'Automatic'
-    menu.run({'do': 'list_remove', 'item': '2', 'n': '1'})
-    assert [row['name'] for row in menu.load()[1]['rows']] == ['New films']
-    menu.run({'do': 'hide', 'item': '1'})
-    assert menu.load()[0]['hidden'] and home['silokodi.menu.1.hidden'] == '1'
+    menu.run({'do': 'list_move', 'item': '1', 'n': '2', 'by': 'up'})
+    assert [row['name'] for row in menu.load()[0]['rows']] == ['Clips', 'New films']
+    assert home['silokodi.menu.1.row.1.title'] == 'Clips'
+    menu.run({'do': 'cards', 'item': '1', 'n': '1'})
+    assert home['silokodi.menu.1.row.1.cards'] == 'Posters'
+    menu.run({'do': 'cards', 'item': '1', 'n': '1'})
+    assert home['silokodi.menu.1.row.1.style'] == 'landscape'
+    menu.run({'do': 'cards', 'item': '1', 'n': '1'})
+    assert home['silokodi.menu.1.row.1.cards'] == 'Automatic'
+    menu.run({'do': 'list_remove', 'item': '1', 'n': '1'})
+    assert [row['name'] for row in menu.load()[0]['rows']] == ['New films']
+    menu.run({'do': 'hide', 'item': '2'})
+    assert menu.load()[1]['hidden'] and home['silokodi.menu.2.hidden'] == '1'
 
 
 @pytest.mark.parametrize('params', [
     {'do': 'list_remove', 'item': '1', 'n': '9'}, {'do': 'cards', 'item': '1', 'n': '9'}, {'do': 'list_move', 'item': '1', 'n': '1'},
-    {'do': 'hide', 'item': '2'}, {'do': 'move', 'item': '2', 'by': 'up'}, {'do': 'delete', 'item': '2'}, {'do': 'name', 'item': '2'},
+    {'do': 'hide', 'item': '2'}, {'do': 'bar_move', 'n': '40', 'by': 'up'}, {'do': 'delete', 'item': '2'}, {'do': 'name', 'item': '2'},
     {'do': 'icon', 'item': '2'}, {'do': 'list_change', 'item': '1', 'n': '4'}, {'do': 'nothing'}, {}])
 def test_a_press_on_something_no_longer_there_changes_nothing(home, params):
     menu.save([item('One', rows=[ROW])])
@@ -214,14 +210,13 @@ def test_the_focus_goes_where_a_press_leaves_things(home, monkeypatch):
     monkeypatch.setattr(menupicker, 'choose_row', lambda: dict(ROW))
     menu.save([item('One', rows=[dict(ROW, name=str(n)) for n in range(4)]), item('Two')])
     for params, wanted in (
-            ({'do': 'move', 'item': '1', 'by': 'down'}, 11752), ({'do': 'move', 'item': '2', 'by': 'up'}, 11751),
             ({'do': 'list_move', 'item': '1', 'n': '1', 'by': 'down'}, 10023),  # Down again
             ({'do': 'list_move', 'item': '1', 'n': '3', 'by': 'down'}, 10042),  # last: only Up
             ({'do': 'list_move', 'item': '1', 'n': '3', 'by': 'up'}, 10022),
             ({'do': 'list_move', 'item': '1', 'n': '2', 'by': 'up'}, 10013),  # first: only Down
             ({'do': 'list_remove', 'item': '1', 'n': '2'}, 10020), ({'do': 'list_remove', 'item': '1', 'n': '3'}, 10020),
             ({'do': 'list_remove', 'item': '1', 'n': '1'}, 10010), ({'do': 'list_remove', 'item': '1', 'n': '1'}, 10090),
-            ({'do': 'list_add', 'item': '2'}, 20010), ({'do': 'delete', 'item': '2'}, 11741), ({'do': 'delete', 'item': '1'}, 11749)):
+            ({'do': 'list_add', 'item': '2'}, 20010), ({'do': 'delete', 'item': '2'}, 11508), ({'do': 'delete', 'item': '1'}, 11749)):
         menu.run(params)
         assert focused[-1] == 'SetFocus(%d)' % wanted, params
 
@@ -235,8 +230,7 @@ def test_homes_page_follows_the_item_it_shows(home, monkeypatch):
     assert (home['silo.custom.1.title'], home['silo.custom.2.title'], home['silo.custom.3.path']) == ('Clips', 'New films', '')
     menu.run({'do': 'list_move', 'item': '2', 'n': '1', 'by': 'down'})  # the other item's: not Home's
     assert home['silo.custom.1.title'] == 'Clips' and home['silo.custom.2.title'] == 'New films'
-    menu.run({'do': 'move', 'item': '1', 'by': 'down'})
-    assert home['silo.custom.button'] == '9032' and home['silo.custom.2.title'] == 'New films'
+    home['silo.custom.button'] = '9032'
     monkeypatch.setattr(menu.xbmcgui, 'Dialog', lambda: type('D', (), {'yesno': lambda *_: True})())
     menu.run({'do': 'delete', 'item': '1'})  # the one before it
     assert home['silo.custom.button'] == '9031' and home['silo.page'] == 'custom'

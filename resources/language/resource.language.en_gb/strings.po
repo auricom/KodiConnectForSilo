@@ -1225,3 +1225,11 @@ msgstr ""
 msgctxt "#30427"
 msgid "Clear recent searches"
 msgstr ""
+
+msgctxt "#30428"
+msgid "Put the bar back in its usual order?"
+msgstr ""
+
+msgctxt "#30429"
+msgid "What you've hidden stays hidden, and your own items stay."
+msgstr ""

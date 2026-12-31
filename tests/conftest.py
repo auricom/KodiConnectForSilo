@@ -28,7 +28,7 @@ class _Anything(object):
 
 _module('xbmc', LOGDEBUG=0, LOGINFO=1, LOGWARNING=2, LOGERROR=3, log=lambda *a: None,
         Player=_Anything, Monitor=_Anything, executebuiltin=lambda *a: None,
-        getCondVisibility=lambda *a: False, getInfoLabel=lambda *a: 'Test Kodi',
+        getCondVisibility=lambda *a: False, getInfoLabel=lambda name='', *a: '' if name.startswith('Skin.String(') else 'Test Kodi',
         executeJSONRPC=lambda *a: '{}', getGlobalIdleTime=lambda: 0)
 _module('xbmcaddon', Addon=_Anything)
 _module('xbmcgui', Window=_Anything, Dialog=_Anything, DialogProgress=_Anything,

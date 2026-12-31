@@ -7,7 +7,7 @@ Kept in menu.json and handed to the skin as Home properties
 stay as they are and nothing reloads. Skyline's Customise menu page draws
 those properties and calls run() for each press; menupicker.py asks what an
 item opens or a row lists, and oldmenu.py brings over a menu made with Skin
-Shortcuts."""
+Shortcuts. Where they are in the bar is Skyline's setting (barorder.py)."""
 import json
 import os
 import re
@@ -337,7 +337,7 @@ def ask_name(name):
 
 
 # The Customise menu page's controls (Skyline's build_menu.py), for the focus to follow what a press changed.
-ITEM_LINES, ITEM_ARROWS, ADD_ITEM = EDITOR * 10, EDITOR * 10 + 10, EDITOR * 10 + 9
+ADD_ITEM = EDITOR * 10 + 9
 UP, DOWN = 2, 3  # a line's arrows (line_id's part)
 
 
@@ -394,18 +394,8 @@ def remove_from(place, field, n):
     return on_list(place, field, lambda things: things.pop(n) and None if 0 <= n < len(things) else False)
 
 
-def move_item(place, by):
-    """The item one place along, Home's page following the item it shows."""
-    shown = shown_place()
-    items = change(lambda items: swap(items, place, by))
-    if len(items) > 1 and 0 <= place + by < len(items):
-        if shown in (place, place + by):
-            show_page(items, 2 * place + by - shown)
-        focus(ITEM_ARROWS + place + by + 1)
-    return items
-
-
 def delete_item(place):
+    from . import barorder
     items = load() or []
     if not 0 <= place < len(items):
         return
@@ -413,6 +403,8 @@ def delete_item(place):
         return
     shown, name = shown_place(), items[place]['name']
     items = change(lambda now: now.pop(place) and None if place < len(now) and now[place]['name'] == name else False)
+    if place < len(items) < PLACES:
+        barorder.item_gone(place)  # the one after it is at its place now
     if shown is not None:
         show_page(items, None if shown == place else shown - (shown > place))
     return items
@@ -465,7 +457,7 @@ def change_listed(place, field, n):
 
 def run(params):
     """A press on the Customise menu page: do, and the place, row or entry it's for (from 1)."""
-    from . import menupicker, powermenu
+    from . import barorder, menupicker, powermenu
     do = params.get('do') or ''
     if do.startswith('power_'):  # the power menu's entries
         return powermenu.run(do[len('power_'):], int(params.get('n') or 0), params.get('by') == 'up')
@@ -475,7 +467,7 @@ def run(params):
     if do == 'add':
         new = menupicker.choose_action(for_item=True)
         if new:
-            focus(ITEM_LINES + len(add_item(new)))
+            focus(barorder.line(len(add_item(new)) - 1))
     elif do == 'opens':
         new = menupicker.choose_action()
         if new:
@@ -488,12 +480,14 @@ def run(params):
         items = on_item(place, lambda item: item.update(hidden=not item['hidden']))
         if shown_place() == place:
             show_page(items, place)
-    elif do == 'move':
-        move_item(place, by)
+    elif do == 'bar_move':
+        barorder.move(n + 1, by)
+    elif do == 'bar_usual':
+        barorder.usual()
     elif do == 'delete':
         items = delete_item(place)
         if items is not None:
-            focus(ITEM_LINES + min(place + 1, len(items)) if items else ADD_ITEM)
+            focus(barorder.line(min(place, len(items) - 1)) if items else ADD_ITEM)
     elif do == 'list_add':
         new = menupicker.choose_row() if field == 'rows' else menupicker.choose_action()
         if new:
@@ -590,8 +584,10 @@ def add_here(listitem):
 def start(skin):
     """The service's start: a menu made with Skin Shortcuts brought over once,
     then the menu handed to the skin."""
-    from . import powermenu
+    from . import barorder, powermenu
     kodi.set_property('menu.on', '1' if skin else '')
+    if skin:
+        barorder.start()
     powermenu.publish()
     items = load()
     if items is None:
