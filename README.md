@@ -280,6 +280,12 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.91.2 (2026-12-31)
+- **A rare Kodi crash fixed (with Skyline):** as a show's or an episode's page opened, the add-on asked the skin for a
+  label many times a second, to put the episode row on the right episode. Kodi could be working out the same label for
+  the screen at that moment, and crash. It asks in a way Kodi keeps apart now. Skyline 0.86.1 goes with it: with an
+  older one the row is put in place a moment later.
+
 ### v0.91.1 (2026-12-31)
 - **No dark flash as a page opens (with Skyline):** Home's cards and a title's page now give Kodi the same address for
   their artwork. With two spellings of it Kodi loaded the picture again the first time a title was opened, with a dark
