@@ -10,9 +10,9 @@ from resources.lib.silokodi import keymap
 @pytest.fixture
 def kodi_home(tmp_path, monkeypatch):
     """Kodi's userdata in tmp_path, the Skyline skin, the setting on; a
-    Skyline without the info page's Back window (infoback)."""
-    state = {'skin': keymap.SKIN, 'on': True, 'infoback': False}
-    monkeypatch.setattr(keymap, 'skin_has', lambda window_file: state['infoback'])
+    Skyline without the info page's Back window (infoback) or the music screens."""
+    state = {'skin': keymap.SKIN, 'on': True, 'infoback': False, 'music': False}
+    monkeypatch.setattr(keymap, 'skin_has', lambda window_file: state['music' if window_file == keymap.MUSIC_FILE else 'infoback'])
     monkeypatch.setattr(keymap.xbmcvfs, 'translatePath',
                         lambda path: path.replace('special://profile/', str(tmp_path) + '/'))
     monkeypatch.setattr(keymap.xbmcvfs, 'mkdirs', lambda path: os.makedirs(path, exist_ok=True))
@@ -56,3 +56,15 @@ def test_the_info_pages_back_comes_with_a_skyline_that_has_its_window(kodi_home)
     assert keymap.INFO_BACK_MARK in back.read_bytes() and b'ActivateWindow(1194)' in back.read_bytes()
     state['infoback'] = False                         # the skin went back to one without it
     assert keymap.sync() == {keymap.INFO_BACK_NAME: 'removed'} and not back.exists()
+
+
+def test_the_music_keys_come_with_a_skyline_that_has_its_screens(kodi_home):
+    target, state = kodi_home
+    keys = target.parent / keymap.MUSIC_NAME
+    keymap.sync()
+    assert not keys.exists()
+    state['music'] = True
+    assert keymap.sync() == {keymap.MUSIC_NAME: 'installed'}
+    assert keymap.MUSIC_MARK in keys.read_bytes() and b'ActivateWindow(musicosd)' in keys.read_bytes()
+    state['music'] = False
+    assert keymap.sync() == {keymap.MUSIC_NAME: 'removed'} and not keys.exists()

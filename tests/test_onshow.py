@@ -45,8 +45,9 @@ def test_the_service_ending_lets_go_only_of_its_own_hold(kodi_says):
     assert kodi_says['asked'] == ['InhibitScreensaver(true)', 'InhibitScreensaver(false)']
 
 
-def test_both_pages_and_the_limit_are_asked_about():
-    assert onshow.ON_SHOW == '[Window.IsVisible(1178) | Window.IsVisible(1185)] + !System.IdleTime(3600)'
+def test_both_pages_the_playing_view_and_the_limit_are_asked_about():
+    assert onshow.ON_SHOW == ('[Window.IsVisible(1178) | Window.IsVisible(1185) | [Window.IsVisible(visualisation) + Player.HasAudio'
+                              ' + !Player.Paused]] + !System.IdleTime(3600)')
 
 
 def test_the_cameras_page_stays_as_long():

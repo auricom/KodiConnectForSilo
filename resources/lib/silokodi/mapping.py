@@ -864,6 +864,11 @@ def ambient_tint(thumbhash):
     blue = lightness - 2.0 / 3 * p
     red = (3 * lightness - blue + q) / 2
     green = red - q
+    return page_tint(red, green, blue)
+
+
+def page_tint(red, green, blue):
+    """A colour (each part 0 to 1) at the luminance of a page's tint, as ARGB hex; '' for black."""
     red, green, blue = (min(1.0, max(0.0, c)) for c in (red, green, blue))
     luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
     target = 0.22

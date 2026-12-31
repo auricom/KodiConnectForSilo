@@ -1,0 +1,195 @@
+# -*- coding: utf-8 -*-
+"""The rows of Skyline's Music page (musicrows.py)."""
+import json
+
+import pytest
+
+from resources.lib.silokodi import fileio, keymap, kodi, musicrows
+from resources.lib.silokodi.musicrows import LISTEN_NOW, MENU, PAGE, PLAYED, PLAYLISTS
+
+NOW = 1800000000.0
+
+
+def folder(what, label, art=''):
+    return {'file': PAGE + what, 'filetype': 'directory', 'label': label, 'art': {'thumb': art} if art else {}}
+
+
+class Box(object):
+    """A box with the music add-on: what its pages list, what's on screen, the clock."""
+
+    def __init__(self):
+        self.now, self.idle, self.installed, self.skin = NOW, 0, True, keymap.SKIN
+        self.shown = self.video = False
+        self.asked, self.published, self.coloured = [], [], []
+        self.pages = {
+            MENU: [folder('search', 'Search'), folder('listennow', 'Listen Now'), folder('recent', 'Recently Played'),
+                   folder('library', '[B]Library[/B]')],
+            LISTEN_NOW: [folder('listennow&id=%d' % n, 'Shelf %d' % n) for n in range(6)],
+            PLAYLISTS: [folder('playlist&id=9', 'Mine', 'mine.jpg')],
+            PLAYED: [folder('album&id=8', 'Some Band - Some Album', 'album.jpg')]}
+        for n in range(6):
+            self.pages[PAGE + 'listennow&id=%d' % n] = [
+                folder('playlist&id=%d' % n, 'Mix %d' % n, 'image://%s/' % ('mix%d.jpg' % n)), folder('more', 'No cover'),
+                {'file': PAGE + 'station&id=%d' % n, 'filetype': 'file', 'label': 'Station %d' % n, 'art': {'icon': 's%d.jpg' % n}}]
+
+    def abortRequested(self):
+        return False
+
+    def waitForAbort(self, seconds):
+        return False
+
+    def visible(self, condition):
+        return {musicrows.PAGE_SHOWN: self.shown, 'Player.HasVideo': self.video,
+                'System.AddonIsEnabled(%s)' % musicrows.ADDON: self.installed}[condition]
+
+    def jsonrpc(self, method, **params):
+        assert method == 'Files.GetDirectory' and params['media'] == 'music'
+        self.asked.append(params['directory'])
+        found = self.pages.get(params['directory'])
+        return None if found is None else {'files': found[:params['limits']['end']]}
+
+    def tint(self, cover):
+        self.coloured.append(cover)
+        return 'FF%06X' % len(self.coloured)
+
+
+@pytest.fixture
+def box(monkeypatch, tmp_path):
+    box = Box()
+    monkeypatch.setattr(kodi, 'profile_dir', lambda: str(tmp_path))
+    monkeypatch.setattr(kodi, 'jsonrpc', box.jsonrpc)
+    monkeypatch.setattr(keymap, 'skin_has', lambda name: True)
+    monkeypatch.setattr(musicrows.xbmc, 'getCondVisibility', box.visible, raising=False)
+    monkeypatch.setattr(musicrows.xbmc, 'getSkinDir', lambda: box.skin, raising=False)
+    monkeypatch.setattr(musicrows.xbmc, 'getGlobalIdleTime', lambda: box.idle, raising=False)
+    monkeypatch.setattr(musicrows.time, 'time', lambda: box.now)
+    monkeypatch.setattr(musicrows.xbmcaddon, 'Addon', lambda name=None: type('A', (), {'getAddonInfo': lambda self, key: 'Some Music'})())
+    box.make = lambda: musicrows.MusicRows(box, lambda prefix, props: box.published.append((prefix, props)), box.tint)
+    box.rows = box.make()
+    return box
+
+
+def titles(box):
+    return [title for title, _ in box.rows.data['rows']]
+
+
+def test_the_rows_and_their_order(box):
+    box.rows.tick()
+    assert titles(box) == ['Shelf 0', 'Shelf 1', 'Shelf 2', 'Shelf 3', 'Your Playlists', 'Recently Played', 'More']
+    mix, station = box.rows.data['rows'][0][1]  # and not the one without a cover
+    assert (mix['card.title'], mix['hero.facts'], mix['music.path'], mix['art.poster']) == (
+        'Mix 0', u'Playlist \u00b7 Shelf 0', PAGE + 'playlist&id=0', 'mix0.jpg')
+    assert (station['music.play'], 'music.path' in station) == (PAGE + 'station&id=0', False)
+    album = box.rows.data['rows'][5][1][0]
+    assert (album['card.title'], album['card.sub'], album['hero.facts']) == ('Some Album', 'Some Band', u'Some Band \u00b7 Recently Played')
+    assert [card['card.title'] for card in box.rows.data['rows'][6][1]] == ['Search', 'Recently Played', 'Library']
+
+
+def test_they_are_published_before_their_colours_and_kept(box):
+    box.rows.tick()
+    there, plain, coloured = [props for _, props in box.published]
+    assert there == {'silo.music.there': '1'}
+    assert plain['silo.music.1.title'] == 'Shelf 0' and plain['silo.music.1.cards'] == '2' and not plain.get('silo.music.1.1.tint')
+    assert coloured['silo.music.1.1.tint'] == 'FF000001'
+    box.asked, box.published = [], []
+    again = box.make()  # a restart: there at once, and nothing asked for
+    again.tick()
+    assert box.published[0][1]['silo.music.1.1.tint'] == 'FF000001'
+    assert box.asked == []
+
+
+def test_a_cover_known_already_keeps_its_colour(box):
+    box.rows.tick()
+    worked_out = len(box.coloured)
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    box.rows.tick()
+    assert len(box.coloured) == worked_out
+    assert box.rows.data['rows'][0][1][0]['tint'] == 'FF000001'
+
+
+def test_when_they_are_asked_for_again(box):
+    box.rows.tick()
+    box.asked = []
+
+    def asks(after, shown=False, idle=0, video=False):
+        box.now, box.shown, box.idle, box.video = NOW + after, shown, idle, video
+        box.asked = []
+        box.rows.tick()
+        return bool(box.asked)
+    assert not asks(musicrows.AGAIN)  # never opened
+    assert not asks(10, shown=True)
+    assert not asks(musicrows.FRESH, shown=True, video=True)
+    assert asks(musicrows.FRESH, shown=True)
+    assert not asks(musicrows.FRESH + musicrows.AGAIN, idle=musicrows.REST)
+    assert asks(musicrows.FRESH + musicrows.AGAIN)
+    assert not asks(musicrows.LATELY + musicrows.AGAIN)  # not opened for so long
+
+
+def test_signed_out_there_is_one_card_and_it_looks_again_on_opening(box):
+    signed_in = box.pages[MENU]
+    box.pages[MENU] = [folder('signin', 'Sign in with an account')] + signed_in
+    box.rows.tick()
+    (name, (card,)), = box.rows.data['rows']
+    assert (name, card['card.title'], card['hero.title'], card['hero.facts'], card['music.path']) == (
+        'Some Music', 'Sign in', 'Some Music', 'Sign in with an account', MENU)
+    box.pages[MENU] = signed_in
+    box.now += 1
+    box.rows.tick()
+    assert len(titles(box)) == 1
+    box.shown = True
+    box.rows.tick()
+    assert len(titles(box)) == 7
+
+
+def test_an_add_on_that_gives_nothing_is_asked_again_soon_then_less(box):
+    pages, box.pages = box.pages, {}
+    box.rows.tick()
+    assert box.published[-1][1]['silo.music.1.1.music.path'] == MENU  # a way in all the same
+    waits = []
+    for _ in range(3):
+        waits.append(box.rows.due - box.now)
+        box.now, box.asked = box.rows.due - 1, []
+        box.rows.tick()
+        assert box.asked == []
+        box.now += 1
+        box.rows.tick()
+        assert box.asked == [MENU]
+    assert waits == [15, 30, 60]
+    box.pages, box.now = pages, box.rows.due
+    box.rows.tick()
+    assert len(titles(box)) == 7
+    box.pages, box.shown, box.now = {}, True, box.now + musicrows.FRESH
+    box.rows.tick()
+    assert len(titles(box)) == 7  # the rows there stay
+    assert box.rows.due - box.now == musicrows.AFTER_FAILURE
+
+
+def test_a_video_starting_stops_the_asking_without_counting_as_a_failure(box, monkeypatch):
+    ask = box.jsonrpc
+
+    def then_a_video(method, **params):
+        box.video = len(box.asked) >= 3
+        return ask(method, **params)
+    monkeypatch.setattr(kodi, 'jsonrpc', then_a_video)
+    box.rows.tick()
+    assert (box.rows.data['rows'], box.rows.due) == ([], 0)
+
+
+def test_without_the_add_on_or_the_skin_there_is_no_page(box):
+    box.rows.tick()
+    box.installed = False
+    box.rows.tick()
+    assert box.published[-1] == ('silo.music.', {})
+    box.installed, box.skin = True, 'skin.other'
+    published = len(box.published)
+    box.rows.tick()
+    assert len(box.published) == published
+
+
+@pytest.mark.parametrize('text', ['', '[]', '{"rows": 3}', '{"rows"'])
+def test_a_spoilt_file_starts_again(box, text):
+    with open(musicrows.saved_path(), 'w') as handle:
+        handle.write(text)
+    assert musicrows.load()['rows'] == []
+    fileio.write_json(musicrows.saved_path(), {'rows': [['A', []]]})
+    assert json.load(open(musicrows.saved_path()))['rows'] == musicrows.load()['rows'] == [['A', []]]

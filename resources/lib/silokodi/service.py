@@ -21,7 +21,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, fileio, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, finder, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, seekpreviews, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, finder, highlights, iplayer, liveprompts, menu, multiview, music, musicrows, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, seekpreviews, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -48,7 +48,7 @@ LIBRARY_QUIET = 120          # sync a library once Silo has sent no change for i
 LIBRARY_LIMIT = 900          # ...or this long after the first, during a long scan
 LAYOUT_RETRY = 60            # ask Silo again this soon for the layout of a Home with no rows yet
 # The pages whose rows are the add-on's own, not Silo's.
-OWN_PAGES = ('silo.tv.', 'silo.recents.')
+OWN_PAGES = ('silo.tv.', 'silo.recents.', 'silo.music.')
 ITEM_QUIET = 10
 ITEM_LIMIT = 60
 DICEBEAR = 'https://api.dicebear.com/'
@@ -322,6 +322,8 @@ class Player(xbmc.Player):
                 playersubs.apply_pref(self.service, session)
         self.preview(session)
         tracks.publish()
+        if playing_file and not self.theme_playing and self.isPlayingAudio():
+            self.service.music.started(playing_file)
 
     def preview(self, session):
         """Pictures while the viewer seeks (seekpreviews): for a Silo title only."""
@@ -343,6 +345,7 @@ class Player(xbmc.Player):
         self.service.cameras.stopped()
         self.service.multiview.stopped()
         self.service.recents_stopped()
+        self.service.music.stopped()
         self.reel_check(False)
         self._ended()
 
@@ -351,6 +354,7 @@ class Player(xbmc.Player):
         self.service.cameras.stopped()
         self.service.multiview.stopped()
         self.service.recents_stopped(ended=True)
+        self.service.music.stopped(ended=True)
         self.reel_check(True)
         self._ended()
 
@@ -608,6 +612,8 @@ class Service(object):
             lambda: '%s|%s' % (self.store.get('server_url') or '', self.store.get('profile_id') or ''), self.monitor,
             failures=commands.SILO_ERRORS,
             ready=lambda: self.store.signed_in and xbmc.getSkinDir() == keymap.SKIN, rested=preload.soon)
+        self.music = music.Music(self.monitor, self.player, self.theme.owns)  # Skyline's music playing view
+        self.music_rows = musicrows.MusicRows(self.monitor, self.publish_values, self.music.tint)  # and its Music page
         self.youtube = youtubeahead.YouTubeAhead(self.monitor)  # its TV screen loaded before it's opened
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a
@@ -758,7 +764,8 @@ class Service(object):
         custom.start()
         for target, name in ((self.cameras.watch, 'silokodi-cameras'), (self.cameras.watch_rings, 'silokodi-doorbell'),
                              (self.multiview.watch, 'silokodi-multiview'), (self.pictures.watch, 'silokodi-pictures'),
-                             (self.youtube.watch, 'silokodi-youtube'), (self.pages.watch, 'silokodi-pages')):
+                             (self.youtube.watch, 'silokodi-youtube'), (self.music.watch, 'silokodi-music'),
+                             (self.music_rows.watch, 'silokodi-music-rows'), (self.pages.watch, 'silokodi-pages')):
             thread = threading.Thread(target=target, name=name)
             thread.daemon = True
             thread.start()

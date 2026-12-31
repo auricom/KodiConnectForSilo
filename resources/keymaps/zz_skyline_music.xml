@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Silo Skyline: music keys. Copy to userdata/keymaps/ (named to load after
+     other keymaps, which it overrides only for these keys), for the music
+     playing view (Kodi's full-screen window for music):
+       OK, Down and Menu   its controls
+       Up                  its queue (Kodi's own Up and Down skip a song)
+     Left and Right skip through the song, a long OK pauses it and Back leaves
+     the view, the music playing on: Kodi's own keys. -->
+<keymap>
+  <Visualisation>
+    <keyboard>
+      <return>ActivateWindow(musicosd)</return>
+      <enter>ActivateWindow(musicosd)</enter>
+      <down>ActivateWindow(musicosd)</down>
+      <menu>ActivateWindow(musicosd)</menu>
+      <m>ActivateWindow(musicosd)</m>
+      <c>ActivateWindow(musicosd)</c>
+      <key id="61952">ActivateWindow(musicosd)</key>
+      <up>SetProperty(silo.music.queue,1,home)</up>
+    </keyboard>
+    <remote>
+      <select>ActivateWindow(musicosd)</select>
+      <down>ActivateWindow(musicosd)</down>
+      <menu>ActivateWindow(musicosd)</menu>
+      <title>ActivateWindow(musicosd)</title>
+      <up>SetProperty(silo.music.queue,1,home)</up>
+    </remote>
+  </Visualisation>
+</keymap>

@@ -216,6 +216,16 @@ def run(argv):
         # A key in Skyline's window over Catch me up's goals: the next one, or live now.
         from . import catchmeup
         return catchmeup.press(params.get('do') or '')
+    if mode == 'music_goto':
+        # A song in the queue of Skyline's music playing view.
+        from . import music
+        music.goto(params.get('to') or 1)
+        return
+    if mode == 'music_play':
+        # Play and Shuffle on an album's or playlist's page in Skyline.
+        from . import musicpages
+        musicpages.play(bool(params.get('shuffle')))
+        return
     if mode == 'sports_hub':
         # The Sports Hub button in Skyline's Live TV overlay, or (full=1) the
         # TV page's Sports button: full screen with the next match (sportshub.py).

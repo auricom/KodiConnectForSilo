@@ -2,9 +2,9 @@
 the channel above or below, Left/Right the channel watched before or, with the
 banner up, its programmes), the
 player's (Back on the pause screen only dismisses it), Home's (the
-context menu key on a Continue Watching card offers Remove) and the info
+context menu key on a Continue Watching card offers Remove), the info
 page's Back (to the page it was reached from, while the skin has the window
-that decides it).
+that decides it) and the music playing view's (its controls and queue).
 
 A skin can't set keys, so the add-on installs each keymap in Kodi's
 userdata/keymaps while the skin is Skyline (Live TV's also needs its setting),
@@ -25,13 +25,17 @@ HOME_NAME = 'zz_skyline_home.xml'
 HOME_MARK = b'Silo Skyline: Home keys'
 INFO_BACK_NAME = 'zz_skyline_infoback.xml'
 INFO_BACK_MARK = b'Silo Skyline: info page Back'
+MUSIC_NAME = 'zz_skyline_music.xml'
+MUSIC_MARK = b'Silo Skyline: music keys'
 # The window the info page's Back opens; a Skyline without it keeps Kodi's Back.
 INFO_BACK_WINDOW = 'Custom_1194_SiloInfoBack.xml'
+MUSIC_FILE = 'Includes_SiloMusic.xml'  # a Skyline with music screens of its own has it
 # (file, the mark that makes it ours, whether it's wanted with Skyline)
 KEYMAPS = ((NAME, MARK, lambda: kodi.setting_bool('livetv_keys')),
            (PLAYER_NAME, PLAYER_MARK, lambda: True),
            (HOME_NAME, HOME_MARK, lambda: True),
-           (INFO_BACK_NAME, INFO_BACK_MARK, lambda: skin_has(INFO_BACK_WINDOW)))
+           (INFO_BACK_NAME, INFO_BACK_MARK, lambda: skin_has(INFO_BACK_WINDOW)),
+           (MUSIC_NAME, MUSIC_MARK, lambda: skin_has(MUSIC_FILE)))
 
 
 def skin_has(window_file):

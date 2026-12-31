@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Pages meant to be left on show (Skyline's House and Cameras): Kodi's
-screensaver waits while one is, until nothing has been pressed for HOLD.
+"""Pages meant to be left on show (Skyline's House and Cameras, and the music
+playing view while a song plays): Kodi's screensaver waits while one is, until
+nothing has been pressed for HOLD.
 
 Not for good: a still page left on an OLED for hours can mark it. After HOLD
 Kodi's own delay runs, and its screensaver starts as anywhere else; a key
@@ -9,7 +10,8 @@ from . import kodi
 from .house import CAMERAS_PAGE, PANEL
 
 HOLD = 3600  # seconds after the last key press
-ON_SHOW = '[Window.IsVisible(%d) | Window.IsVisible(%d)] + !System.IdleTime(%d)' % (PANEL, CAMERAS_PAGE, HOLD)
+LISTENING = '[Window.IsVisible(visualisation) + Player.HasAudio + !Player.Paused]'
+ON_SHOW = '[Window.IsVisible(%d) | Window.IsVisible(%d) | %s] + !System.IdleTime(%d)' % (PANEL, CAMERAS_PAGE, LISTENING, HOLD)
 
 
 class OnShow(object):
