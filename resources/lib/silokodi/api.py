@@ -340,9 +340,10 @@ class SiloClient(object):
         return unfold_episodes(self.get('/catalog/series/%s/seasons/%s/episodes' % (series_id, season_number),
                                         **self.art_query()).get('items') or [])
 
-    def progress(self):
-        """Watch progress, newest change first."""
-        return self.pages('/progress')
+    def progress(self, **params):
+        """Watch progress, newest change first (status='in_progress': only
+        the titles stopped part way)."""
+        return self.pages('/progress', **params)
 
     def history(self):
         """Watch events, newest first."""

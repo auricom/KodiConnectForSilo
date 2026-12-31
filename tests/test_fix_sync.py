@@ -3,7 +3,7 @@
 titles, realtime events, fingerprints, the details cache, box sets."""
 import pytest
 
-from resources.lib.silokodi import sync as sync_module
+from resources.lib.silokodi import service, sync as sync_module
 from resources.lib.silokodi.sync import Syncer
 from resources.lib.silokodi.syncdb import SyncDB
 
@@ -645,3 +645,24 @@ def test_details_of_reads_extra_fields_in_the_same_call(monkeypatch):
     calls[:] = []
     library.details_of('movie', 3)  # as before by default
     assert calls == [('VideoLibrary.GetMovieDetails', library.MOVIE_FIELDS)]
+
+
+def test_places_in_titles_watched_before_are_read_once():
+    from types import SimpleNamespace
+    svc = service.Service.__new__(service.Service)
+    meta, asked, applied = {'progress_since': '2026-12-30T10:00:00Z'}, [], []
+    new = {'media_item_id': 'e1', 'completed': True, 'position_seconds': 1395, 'updated_at': '2026-12-31T15:06:54Z'}
+    old = {'media_item_id': 'e0', 'updated_at': '2026-12-29T10:00:00Z'}
+    again = {'media_item_id': 'e2', 'completed': True, 'position_seconds': 2309, 'updated_at': '2026-12-28T15:57:37Z'}
+    first = {'media_item_id': 'e3', 'completed': False, 'position_seconds': 60, 'updated_at': '2026-12-27T15:57:37Z'}
+
+    def progress(**params):
+        asked.append(params)
+        return iter([new, again, first] if params else [new, old])
+    svc.client = SimpleNamespace(progress=progress)
+    svc.db = SimpleNamespace(meta=meta.get, set_meta=meta.__setitem__)
+    svc.syncer = SimpleNamespace(apply_progress=lambda entries: applied.append([e['media_item_id'] for e in entries]))
+    svc.poll_progress()
+    assert applied == [['e1', 'e2']] and asked == [{}, {'status': 'in_progress'}]
+    svc.poll_progress()
+    assert applied == [['e1', 'e2'], []] and asked[2:] == [{}]

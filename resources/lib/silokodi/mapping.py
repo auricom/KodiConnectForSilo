@@ -461,7 +461,10 @@ def default_version(item, max_resolution=None):
 # ----- watch state -----
 
 def play_state(card):
-    """(playcount, resume seconds, total seconds, last played) from a card or item."""
+    """(playcount, resume seconds, total seconds, last played) from a card or
+    item. Silo puts a title's position back to 0 once it's finished, so one on
+    a watched title is where a second viewing stopped: Silo's Continue Watching
+    has it, and so does Kodi."""
     user_state = card.get('user_state') or {}
     user_data = card.get('user_data') or {}
     played = bool(user_state.get('played') or user_data.get('played'))
@@ -471,7 +474,7 @@ def play_state(card):
     if not played:
         count = 0
     last = kodi_datetime(card.get('progress_updated_at') or (card.get('sort_metrics') or {}).get('viewed_at'))
-    return count, float(position) if position and not played else 0.0, float(total), last
+    return count, float(position), float(total), last
 
 
 def state_fingerprint(card):

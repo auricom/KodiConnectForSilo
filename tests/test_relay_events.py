@@ -139,8 +139,12 @@ def test_times_and_dates():
 
 
 def test_play_state_from_card():
+    assert mapping.play_state({'user_state': {'played': True}, 'runtime': 2})[:3] == (1, 0.0, 120.0)
+    # Watched before, and stopped part way through again: both.
     assert mapping.play_state({'user_state': {'played': True}, 'position_seconds': 50, 'runtime': 2})[:3] \
-        == (1, 0.0, 120.0)
+        == (1, 50.0, 120.0)
+    assert mapping.play_state({'user_data': {'played': True, 'position_seconds': 1395.7, 'duration_seconds': 3250,
+                                             'is_in_progress': True}})[:3] == (1, 1395.7, 3250.0)
     assert mapping.play_state({'position_seconds': 50, 'duration_seconds': 3000})[:3] == (0, 50.0, 3000.0)
 
 

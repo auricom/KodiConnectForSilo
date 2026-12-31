@@ -1323,7 +1323,13 @@ class Service(object):
             if not since and len(entries) >= 200:
                 break  # first run: the full sync already wrote current state
         if since:
+            if not self.db.meta('second_viewings'):
+                # Places in titles watched before weren't kept in Kodi until now: Silo's, once.
+                changed = set(entry.get('media_item_id') for entry in entries)
+                entries += [entry for entry in self.client.progress(status='in_progress')
+                            if entry.get('completed') and entry.get('media_item_id') not in changed]
             self.syncer.apply_progress(entries)
+        self.db.set_meta('second_viewings', True)
         if newest:
             self.db.set_meta('progress_since', newest)
         if self.db.meta('history_since'):

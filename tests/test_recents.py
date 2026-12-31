@@ -363,6 +363,25 @@ def test_kodis_part_watched_titles_newest_first(monkeypatch):
     assert recents.kodi_time('nonsense') == 0
 
 
+def test_an_episode_watched_again_is_part_watched_though_later_ones_were_seen(monkeypatch):
+    asked = []
+
+    def jsonrpc(method, **params):
+        if method == 'VideoLibrary.GetMovies':
+            return {'movies': []}
+        if 'tvshowid' in params:  # furthest_watched
+            asked.append(params['tvshowid'])
+            return {'episodes': [{'season': 3, 'episode': 8}]}
+        assert 'playcount' in params['properties']
+        return {'episodes': [
+            {'episodeid': 11, 'tvshowid': 4, 'season': 1, 'episode': 1, 'playcount': 1, 'lastplayed': '2026-12-20 21:00:00'},
+            {'episodeid': 12, 'tvshowid': 4, 'season': 1, 'episode': 2, 'playcount': 1, 'lastplayed': '2026-12-20 20:00:00'},
+            {'episodeid': 21, 'tvshowid': 5, 'season': 1, 'episode': 1, 'playcount': 0, 'lastplayed': '2026-12-20 19:00:00'}]}
+    monkeypatch.setattr(kodi, 'jsonrpc', jsonrpc)
+    # Its newest only; the other show, watched for the first time, has moved on.
+    assert recents.silo_plays() == [('episode', 11, local(2026, 12, 20, 21))] and asked == [5]
+
+
 def test_the_tv_pages_recent_channels():
     values = {'silo.tv.1.1.card.title': 'BBC One', 'silo.tv.1.1.tv.play': 'play1', 'silo.tv.1.1.tv.recent': '12',
               'silo.tv.1.2.card.title': 'ITV1', 'silo.tv.1.2.tv.play': 'play2',

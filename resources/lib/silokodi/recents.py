@@ -754,12 +754,13 @@ def silo_plays(count=CARDS):
     """Kodi's part-watched films and episodes, newest first: [(kind, dbid, when)].
     A show's newest part-watched episode only, and none once a later episode
     is watched: the show has moved on (here, or in another of Silo's apps,
-    as Silo's watch history marks them)."""
+    as Silo's watch history marks them). One watched before is being watched
+    again, with later ones watched the first time: still_watching knows."""
     films = kodi.jsonrpc('VideoLibrary.GetMovies', properties=['lastplayed'], filter=IN_PROGRESS, sort=NEWEST,
                          limits={'start': 0, 'end': count}) or {}
     found = [('movie', item['movieid'], kodi_time(item.get('lastplayed')))
              for item in films.get('movies') or [] if item.get('movieid')]
-    episodes = kodi.jsonrpc('VideoLibrary.GetEpisodes', properties=['lastplayed', 'tvshowid', 'season', 'episode'],
+    episodes = kodi.jsonrpc('VideoLibrary.GetEpisodes', properties=['lastplayed', 'tvshowid', 'season', 'episode', 'playcount'],
                             filter=IN_PROGRESS, sort=NEWEST, limits={'start': 0, 'end': count * 3}) or {}
     shows, furthest, kept = set(), {}, 0
     for item in episodes.get('episodes') or []:
@@ -769,10 +770,11 @@ def silo_plays(count=CARDS):
         if not item.get('episodeid') or show in shows:
             continue
         if isinstance(show, int) and show >= 0:
-            if show not in furthest:
-                furthest[show] = furthest_watched(show)
-            if item.get('season') and (item['season'], item.get('episode') or 0) < furthest[show]:
-                continue  # moved on (an older part-watched one of the show may still stand)
+            if item.get('season') and not item.get('playcount'):
+                if show not in furthest:
+                    furthest[show] = furthest_watched(show)
+                if (item['season'], item.get('episode') or 0) < furthest[show]:
+                    continue  # moved on (an older part-watched one of the show may still stand)
             shows.add(show)
         found.append(('episode', item['episodeid'], kodi_time(item.get('lastplayed'))))
         kept += 1

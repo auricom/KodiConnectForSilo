@@ -503,6 +503,19 @@ def test_progress_from_other_apps_sets_resume(syncer, query):
                  "WHERE m.c00 = 'Thief'") == [(1325.5, 7380.0)]
 
 
+def test_a_second_viewing_keeps_its_place(syncer, query):
+    syncer.sync()
+    entry = {'media_item_id': 'movie-2', 'position_seconds': 1325.5, 'duration_seconds': 7380,
+             'completed': True, 'updated_at': '2026-10-24T10:00:00Z'}
+    state = ("SELECT f.playCount, b.timeInSeconds FROM movie m JOIN files f ON f.idFile = m.idFile "
+             "LEFT JOIN bookmark b ON b.idFile = m.idFile WHERE m.c00 = 'Thief'")
+    syncer.apply_progress([entry])
+    assert query(state) == [(1, 1325.5)]
+    # Finished again: Silo puts the position back to 0, and the place goes.
+    syncer.apply_progress([dict(entry, position_seconds=0)])
+    assert query(state) == [(1, None)]
+
+
 def test_progress_kodi_already_has_changes_nothing(syncer):
     syncer.sync()
     entry = {'media_item_id': 'movie-2', 'position_seconds': 1325.5, 'duration_seconds': 7380,
