@@ -33,3 +33,12 @@ def test_the_room_is_kept():
 
 def test_no_joining_word_is_left_at_the_end():
     assert songnames.cut('Somebody Long Named & Another', 14) == u'Somebody Long Named\u2026'
+
+
+@pytest.mark.parametrize('title, album, shown', [
+    ('Some Song (The Long Way)', 'Some Song (The Long Way) - Single', False),
+    ('Some Song (feat. A Guest) [Somebody Remix]', 'Some Song (feat. A Guest) [Remixes] - Single', False),
+    ('Some Song', 'some song - EP', False), ('Some Song', 'Some Song', False), ('Some Song', '', False),
+    ('One', 'One More Album', True), ('Some Song', 'An Album (Deluxe Edition)', True), ('(In Brackets)', '(Others) - Single', True)])
+def test_an_album_that_says_the_song_again_is_left_out(title, album, shown):
+    assert songnames.album_shown(title, album) == (album if shown else '')

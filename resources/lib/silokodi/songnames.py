@@ -16,6 +16,7 @@ OTHER = 0.75
 WIDE = 1.0  # Chinese, Japanese and Korean
 MORE, MORE_WIDTH = u'\u2026', 1.01
 EXTRA = re.compile(r'\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$')  # ... (feat. somebody) [somebody's remix]
+RELEASE = re.compile(r'\s+-\s+(?:single|ep)\s*$', re.I)  # what a shop adds to a short release's name
 
 
 def letter_width(letter):
@@ -40,6 +41,19 @@ def cut(text, room):
     if text[len(kept):][:1] != ' ' and len(kept.rpartition(' ')[0]) > len(kept) // 2:  # whole words, unless the last is most of it
         kept = kept.rpartition(' ')[0]
     return kept.rstrip(u' ([-,&\u00b7') + MORE
+
+
+def bare(title):
+    """A song's or a release's name with nothing added at its end."""
+    title = RELEASE.sub('', title)
+    while EXTRA.sub('', title) not in ('', title):
+        title = EXTRA.sub('', title)
+    return title.strip().lower()
+
+
+def album_shown(title, album):
+    """A song's album, or '' where it only says the song's name again, as a single's does."""
+    return '' if bare(album) == bare(title) else album
 
 
 def one_line(title, room):

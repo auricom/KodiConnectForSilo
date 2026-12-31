@@ -227,6 +227,7 @@ class Music(object):
         for name, value in (('on', '1' if song else ''), ('at', str(max(0, place))),
                             ('title', songnames.two_lines(title, VIEW_ROOM)), ('name', songnames.one_line(title, CARD_ROOM)),
                             ('by', songnames.cut(xbmc.getInfoLabel('MusicPlayer.Artist'), CARD_ROOM) if song else ''),
+                            ('album', songnames.album_shown(title, xbmc.getInfoLabel('MusicPlayer.Album')) if song else ''),
                             ('song', title),  # last: whose names those are
                             ('lyrics', 'timed' if self.times else 'plain' if self.lines else '')):
             kodi.set_property('music.' + name, value)
