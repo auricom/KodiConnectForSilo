@@ -21,7 +21,7 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
-from . import keymap, kodi, mapping, musicpages
+from . import keymap, kodi, mapping, musicpages, songnames
 
 VIEW = 'visualisation'
 VIEW_ID = 12006
@@ -37,6 +37,8 @@ REST = u'\u00b7  \u00b7  \u00b7'
 TIME = re.compile(r'\[(\d+):(\d+)(?:[.:](\d+))?\]')
 TAG = re.compile(r'^\s*\[[a-zA-Z#]+:.*\]\s*$')  # [ar:...], [offset:...]
 TINTS_KEPT = 200
+# How wide Skyline's places for a song's name are, in ems (build_music.py): the playing view's two lines, and the card on the pages.
+VIEW_ROOM, CARD_ROOM = 17.7, 14.0
 
 
 def lyric_lines(text):
@@ -221,7 +223,11 @@ class Music(object):
         self.times = [at for at, _ in self.lines if at is not None]
         self.filled = None
         place = int(song[2]) - 1 if song and song[2].isdigit() else 0
+        title = song[1] if song else ''
         for name, value in (('on', '1' if song else ''), ('at', str(max(0, place))),
+                            ('title', songnames.two_lines(title, VIEW_ROOM)), ('name', songnames.one_line(title, CARD_ROOM)),
+                            ('by', songnames.cut(xbmc.getInfoLabel('MusicPlayer.Artist'), CARD_ROOM) if song else ''),
+                            ('song', title),  # last: whose names those are
                             ('lyrics', 'timed' if self.times else 'plain' if self.lines else '')):
             kodi.set_property('music.' + name, value)
         cover = xbmc.getInfoLabel('MusicPlayer.Cover') if song else ''

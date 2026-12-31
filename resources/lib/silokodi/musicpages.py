@@ -15,14 +15,15 @@ import re
 import xbmc
 import xbmcgui
 
-from . import kodi, mapping
+from . import kodi, mapping, songnames
 
 ASKED = 'music.open'  # set by what starts songs here (a card, Play): the playing view opens for the next one (music.py)
 WINDOW = 'music'  # Kodi's name for it (MyMusicNav.xml)
 SONGS = 50  # Skyline's list of songs (build_music.py)
 NAMES_KEPT = 300
 KIND = re.compile(r'\b(album|playlist)\b', re.I)  # what a page's address says it is
-FIELDS = ('title', 'sub', 'art', 'tint')
+FIELDS = ('title', 'name', 'named', 'sub', 'art', 'tint')
+ROOM = 13.7  # ems its name has on each of two lines (Skyline's build_music.py)
 
 
 def seconds(length):
@@ -100,7 +101,7 @@ class Pages(object):
             artist = found or artist
         if title:
             self.names[address] = (title, picture, artist)
-        values = {'title': title, 'art': picture, 'tint': kodi.get_property(page + 'tint') if known else '',
+        values = {'title': title, 'name': songnames.two_lines(title, ROOM), 'named': title, 'art': picture, 'tint': kodi.get_property(page + 'tint') if known else '',
                   'sub': facts(address, int(songs), xbmc.getInfoLabel('Container.TotalTime'), artist) if has_songs else ''}
         for name in FIELDS:
             kodi.set_property(page + name, values[name])
