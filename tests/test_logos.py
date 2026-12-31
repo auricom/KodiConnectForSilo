@@ -2,6 +2,7 @@
 """Logos without their empty margins: the cut (logos.py), its address and the relay's route to it."""
 import builtins
 import io
+import time
 from urllib.request import Request, urlopen
 
 import pytest
@@ -142,7 +143,11 @@ def test_the_relay_serves_the_logo_cut_and_the_plain_one_whole(relay):
     assert size_of(body) == (400, 80)
     headers, body = ask(relay, '/art/movie-1/clearlogo')
     assert headers['Content-Type'] == 'image/webp' and body == data
-    assert all(picture_sent.closed for picture_sent in relay.sent)
+    # The relay closes Silo's answer just after its own last byte, which is all this side waits for.
+    end = time.time() + 5
+    while time.time() < end and not all(picture_sent.closed for picture_sent in relay.sent):
+        time.sleep(0.01)
+    assert len(relay.sent) == 2 and all(picture_sent.closed for picture_sent in relay.sent)
 
 
 def test_the_relay_serves_silos_own_file_when_there_is_nothing_to_cut(relay):
