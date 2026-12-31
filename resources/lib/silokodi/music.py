@@ -37,8 +37,8 @@ REST = u'\u00b7  \u00b7  \u00b7'
 TIME = re.compile(r'\[(\d+):(\d+)(?:[.:](\d+))?\]')
 TAG = re.compile(r'^\s*\[[a-zA-Z#]+:.*\]\s*$')  # [ar:...], [offset:...]
 TINTS_KEPT = 200
-# How wide Skyline's places for a song's name are, in ems (build_music.py): the playing view's two lines, and the card on the pages.
-VIEW_ROOM, CARD_ROOM = 17.7, 14.0
+# How wide Skyline's places for a song's name are, in ems (build_music.py): the playing view's two lines, and the pill on the pages.
+VIEW_ROOM, PILL_ROOM = 17.7, 14.0
 
 
 def lyric_lines(text):
@@ -225,10 +225,9 @@ class Music(object):
         place = int(song[2]) - 1 if song and song[2].isdigit() else 0
         title = song[1] if song else ''
         for name, value in (('on', '1' if song else ''), ('at', str(max(0, place))),
-                            ('title', songnames.two_lines(title, VIEW_ROOM)), ('name', songnames.one_line(title, CARD_ROOM)),
-                            ('by', songnames.cut(xbmc.getInfoLabel('MusicPlayer.Artist'), CARD_ROOM) if song else ''),
+                            ('title', songnames.two_lines(title, VIEW_ROOM)), ('name', songnames.one_line(title, PILL_ROOM)),
                             ('album', songnames.album_shown(title, xbmc.getInfoLabel('MusicPlayer.Album')) if song else ''),
-                            ('song', title),  # last: whose names those are
+                            ('song', title),  # last: whose they are
                             ('lyrics', 'timed' if self.times else 'plain' if self.lines else '')):
             kodi.set_property('music.' + name, value)
         cover = xbmc.getInfoLabel('MusicPlayer.Cover') if song else ''

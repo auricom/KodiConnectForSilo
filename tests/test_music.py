@@ -183,10 +183,10 @@ def test_a_ring_that_never_goes_leaves_it_shut(box):
 
 def test_the_song_is_published_with_its_colour(box):
     play(box, place='3')
-    box.labels.update({'MusicPlayer.Lyrics': '[00:01.00]Words', 'MusicPlayer.Cover': 'c.jpg', 'MusicPlayer.Artist': 'Somebody', 'MusicPlayer.Album': 'An Album'})
+    box.labels.update({'MusicPlayer.Lyrics': '[00:01.00]Words', 'MusicPlayer.Cover': 'c.jpg', 'MusicPlayer.Album': 'An Album'})
     box.music.tick()
-    assert {name: box.props['music.' + name] for name in ('on', 'song', 'title', 'name', 'by', 'album', 'at', 'lyrics', 'tint1', 'layer')} == {
-        'on': '1', 'song': 'One', 'title': 'One', 'name': 'One', 'by': 'Somebody', 'album': 'An Album', 'at': '2', 'lyrics': 'timed', 'tint1': 'tint of c.jpg', 'layer': '1'}
+    assert {name: box.props['music.' + name] for name in ('on', 'song', 'title', 'name', 'album', 'at', 'lyrics', 'tint1', 'layer')} == {
+        'on': '1', 'song': 'One', 'title': 'One', 'name': 'One', 'album': 'An Album', 'at': '2', 'lyrics': 'timed', 'tint1': 'tint of c.jpg', 'layer': '1'}
     box.true.discard('Player.HasAudio')
     box.music.tick()
     assert (box.props['music.on'], box.props['music.lyrics']) == ('', '')
