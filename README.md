@@ -280,6 +280,18 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.93.0 (2026-12-31)
+- **Music (with Skyline 0.89.0):** a song you start opens the skin's playing view, in its cover's colour, with its lyrics
+  followed line by line where they're timed. It works for any music Kodi plays; Skyline has a setting to leave the view
+  shut. No screensaver comes over it while a song plays.
+- **Albums and playlists:** the add-on gives their pages a name, a cover and their facts, and Play and Shuffle for all
+  the songs listed.
+- **A Music page, with the Apple Music add-on:** its shelves, your playlists and its other pages as rows of covers. They
+  are asked for in the background and kept, so the page opens with them, and never while a video plays.
+- **Recently Played has what you play in Kodi:** the service hears of each song, but not which album or playlist it came
+  from, so its own list only had what was played with other apps. An album, playlist or station you start goes first at
+  once.
+
 ### v0.92.0 (2026-12-31)
 - **Watching something again keeps its place:** a film or episode you'd watched before, and stopped part way through
   again, was in Silo's Continue Watching but had no progress in Kodi, and Resume wasn't offered. Kodi has its place now,
