@@ -1,6 +1,7 @@
 import json
+from urllib.parse import quote
 
-from resources.lib.silokodi import customrows
+from resources.lib.silokodi import customrows, mapping, rows
 
 
 def test_a_listing_becomes_the_rows_items():
@@ -77,12 +78,33 @@ def test_the_plugin_asks_the_service_for_its_row(monkeypatch):
     assert added == [('plugin://x/?play=1', False)]
 
 
+def test_a_home_cards_pictures_have_the_address_the_titles_page_has(monkeypatch):
+    """JSON-RPC's address is another picture to Kodi: the page loaded what Home already showed."""
+    def wrapped(url):
+        return 'image://%s/' % quote(url, safe='')
+    show = {kind: 'http://127.0.0.1:57578/art/series-1/%s' % kind for kind in ('fanart', 'poster', 'landscape')}
+    details = {'episodeid': 5, 'title': 'One', 'showtitle': 'A Show', 'season': 1, 'episode': 1,
+               'art': dict({'tvshow.' + kind: wrapped(url) for kind, url in show.items()},
+                           thumb='image://video@nfs%3a%2f%2fnas%2fa.mkv/')}
+    card = rows.card('episode', details, landscape=wrapped(show['landscape']))
+    assert (card['art.fanart'], card['art.poster'], card['art.landscape']) == \
+        (show['fanart'], show['poster'], show['landscape'])
+    assert card['art.still'] == 'image://video@nfs%3a%2f%2fnas%2fa.mkv/'  # Kodi's own: only its name finds it
+    # And the page's own: Kodi keeps what an episode's page is given (a film's it reads again itself).
+    from unittest import mock
+    from resources.lib.silokodi import plugin
+    item = mock.MagicMock()
+    monkeypatch.setattr(plugin.xbmcgui, 'ListItem', lambda *args, **kwargs: item, raising=False)
+    plugin.library_item('episode', 5, cached={'details': dict(details, file='f')})
+    assert item.setArt.call_args[0][0]['tvshow.fanart'] == card['art.fanart']
+
+
 def test_pictures_are_unwrapped_as_the_add_on_gave_them():
-    assert customrows.unwrapped('image://https%3a%2f%2fexample.com%2fa.jpg/') == 'https://example.com/a.jpg'
-    assert customrows.unwrapped('image://%2fstorage%2f.kodi%2faddons%2fplugin.x%2ffanart.jpg/') == \
+    assert mapping.unwrapped('image://https%3a%2f%2fexample.com%2fa.jpg/') == 'https://example.com/a.jpg'
+    assert mapping.unwrapped('image://%2fstorage%2f.kodi%2faddons%2fplugin.x%2ffanart.jpg/') == \
         '/storage/.kodi/addons/plugin.x/fanart.jpg'
-    assert customrows.unwrapped('image://video@nfs%3a%2f%2fnas%2fa.mkv/') == 'image://video@nfs%3a%2f%2fnas%2fa.mkv/'
-    assert customrows.unwrapped('DefaultVideo.png') == 'DefaultVideo.png'
+    assert mapping.unwrapped('image://video@nfs%3a%2f%2fnas%2fa.mkv/') == 'image://video@nfs%3a%2f%2fnas%2fa.mkv/'
+    assert mapping.unwrapped('DefaultVideo.png') == 'DefaultVideo.png'
 
 
 def test_kept_rows_are_ready_after_a_restart(tmp_path):

@@ -614,6 +614,25 @@ def tech_lines(streamdetails, dv=''):
             if subtitles else 'None'}
 
 
+def unwrapped(address):
+    """A picture's address as it was given to Kodi: JSON-RPC wraps each
+    (image://<encoded>/). Kodi's own lists and pages have it plain, and loads
+    a picture again that's asked for the other way: a title's page opened from
+    Home with a dark gap, its artwork already on screen. It hid an add-on's own
+    fanart from Skyline's test for addons/, too.
+    Kodi's own images (image://video@...) stay wrapped."""
+    if address.startswith('image://') and address.endswith('/'):
+        inner = address[len('image://'):-1]
+        if '@' not in inner.split('%', 1)[0]:
+            return unquote(inner)
+    return address
+
+
+def plain_art(details):
+    """The art of JSON-RPC's details, each address unwrapped."""
+    return {kind: unwrapped(address or '') for kind, address in ((details or {}).get('art') or {}).items()}
+
+
 def art_text(value):
     """Text this add-on keeps as a Kodi art entry, as written: Kodi's
     JSON-RPC gives art back as an image://<quoted value>/ address."""

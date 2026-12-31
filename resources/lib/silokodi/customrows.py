@@ -16,9 +16,10 @@ import os
 import re
 import threading
 import time
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 from . import fileio, kodi
+from .mapping import plain_art
 
 REFRESH = 10 * 60
 FORGET = 24 * 60 * 60  # a row the menus don't list, not asked for this long, is no longer kept
@@ -48,18 +49,6 @@ def video_thumb(path):
     return 'image://video@%s/' % quote(path, safe='-_.!()~')
 
 
-def unwrapped(address):
-    """A picture's address as the add-on gave it: JSON-RPC wraps each
-    (image://<encoded>/), which hid an add-on's own fanart from Skyline's
-    test for addons/ (a SHIELD-era path here, so the landscape cards showed
-    nothing). Kodi's own images (image://video@...) stay wrapped."""
-    if address.startswith('image://') and address.endswith('/'):
-        inner = address[len('image://'):-1]
-        if '@' not in inner.split('%', 1)[0]:
-            return unquote(inner)
-    return address
-
-
 def entries(listing):
     """Files.GetDirectory's answer as the rows' items: [{'label', 'file',
     'folder', 'art', 'plot', 'runtime', 'type'}], at most LIMIT."""
@@ -67,7 +56,7 @@ def entries(listing):
     for item in (listing or {}).get('files') or []:
         if not item.get('file'):
             continue
-        art = {kind: unwrapped(address) for kind, address in (item.get('art') or {}).items()}
+        art = plain_art(item)
         folder = item.get('filetype') == 'directory'
         if not folder and not art.get('thumb') and not item['file'].startswith('plugin://'):
             art['thumb'] = video_thumb(item['file'])

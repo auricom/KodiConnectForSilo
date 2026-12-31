@@ -1122,7 +1122,7 @@ def row_episode(episode):
     """A library episode as Kodi's own list has it: its id, art (the air date
     as 'siloaired' with it), watched and resume marks."""
     item = xbmcgui.ListItem(episode.get('title') or '', offscreen=True)
-    item.setArt(episode.get('art') or {})
+    item.setArt(mapping.plain_art(episode))
     tag = item.getVideoInfoTag()
     tag.setDbId(int(episode['episodeid']))
     tag.setMediaType('episode')
@@ -1171,7 +1171,7 @@ def gap_card(what, value, season, show, series, request):
         tag.setPlot(first.get('overview') or '')
         aired = episodegaps.air_label(first.get('air_date'))
     # Its own still when Silo has one; else the show's backdrop (16:9, as the card).
-    show_art = show.get('art') or {}
+    show_art = mapping.plain_art(show)
     still = first.get('still_url') if first.get('still_is_episode_still') else ''
     item.setArt({'thumb': still or show_art.get('fanart') or show_art.get('landscape') or '', 'siloaired': aired})
     item.setProperty('silo.gap', kind)
@@ -1438,9 +1438,8 @@ def box_set_info(set_id, how='fresh', restore=None):
                                     'sort': {'method': 'year'}}) or {}).get('setdetails')
     if not details:
         return
-    art = details.get('art') or {}
     listitem = xbmcgui.ListItem(details.get('title') or '', offscreen=True)
-    listitem.setArt({kind: url for kind, url in art.items() if not kind.startswith('silo')})
+    listitem.setArt({kind: url for kind, url in mapping.plain_art(details).items() if not kind.startswith('silo')})
     tag = listitem.getVideoInfoTag()
     tag.setDbId(set_id)
     tag.setMediaType('set')
@@ -1657,7 +1656,7 @@ def library_item(kind, kodi_id, shows=None, cached=None):
     # What the Silo Skyline skin's hero shows about the title.
     listitem.setProperties(mapping.skyline_properties(kind, details, show))
     # Not the hero's extras: this item has them as silo.* properties.
-    listitem.setArt({kind: url for kind, url in (details.get('art') or {}).items() if kind not in mapping.HERO_EXTRAS})
+    listitem.setArt({kind: url for kind, url in mapping.plain_art(details).items() if kind not in mapping.HERO_EXTRAS})
     tag = listitem.getVideoInfoTag()
     tag.setDbId(kodi_id)
     tag.setMediaType(kind)

@@ -71,7 +71,9 @@ def card(kind, details, show=None, tint='', landscape=''):
     """One card's fields, from Kodi's JSON-RPC details (and an episode's show).
     landscape: the wide art to show instead (an episode's series art)."""
     props = mapping.skyline_properties(kind, details, show)
-    art = details.get('art') or {}
+    # Plain, as the title's own page has them: the artwork on Home is then the page's, already loaded.
+    art = mapping.plain_art(details)
+    landscape = mapping.unwrapped(landscape or '')
     episode = kind == 'episode'
     title = details.get('title') or details.get('label') or ''
     show_title = details.get('showtitle') or ''
