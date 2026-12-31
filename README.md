@@ -280,6 +280,13 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.91.1 (2026-12-31)
+- **No dark flash as a page opens (with Skyline):** Home's cards and a title's page now give Kodi the same address for
+  their artwork. With two spellings of it Kodi loaded the picture again the first time a title was opened, with a dark
+  gap meanwhile.
+- **A title's colour is its backdrop's:** it was its poster's, so Home and the title's own page could be in different
+  colours. The first sync after the update changes each title's colour once.
+
 ### v0.91.0 (2026-12-30)
 - **Search as you type (with Skyline):** the films, shows and box sets that match come up with each letter, best match
   first, from Kodi's own library. Small spelling mistakes are forgiven ("hary poter" finds Harry Potter). Titles you can
