@@ -143,16 +143,18 @@ def test_a_failing_second_is_logged_and_the_loop_goes_on(monkeypatch, logged):
 def test_a_stopped_episode_refreshes_continue_watching_even_with_the_worker_busy(monkeypatch):
     monkeypatch.setattr(kodi, 'clear_property', lambda key: None)
     monkeypatch.setattr(kodi, 'get_property', lambda key: '')
-    published = threading.Event()
+    published, ended = threading.Event(), []
     session = type('Session', (), {'content_id': 'ep-7'})()
     service = bare_service(recently_played={})
     service.playback = type('Playback', (), {'on_stopped': lambda self, seconds: session})()
     service.publish_home_cards_safely = published.set
+    service.seek_previews = type('Previews', (), {'stop': lambda self: ended.append(True)})()
     player = service_module.Player.__new__(service_module.Player)
     player.credits_note = SimpleNamespace(clear=lambda: None)
     player.service, player.last_time = service, 1234.0
     player._ended()
     assert published.wait(2)  # its own thread: nothing queued holds it
+    assert ended  # its seek previews go with it
     assert service.tasks.get()[2] == ('state', 'ep-7') and 'ep-7' in service.recently_played
 
 
@@ -162,6 +164,7 @@ def test_a_trailer_or_nothing_stopping_publishes_nothing(monkeypatch):
     service = bare_service(recently_played={})
     service.playback = type('Playback', (), {'on_stopped': lambda self, seconds: None})()
     service.publish_home_cards_safely = lambda: pytest.fail('nothing of Silo played')
+    service.seek_previews = type('Previews', (), {'stop': lambda self: None})()
     player = service_module.Player.__new__(service_module.Player)
     player.credits_note = SimpleNamespace(clear=lambda: None)
     player.service, player.last_time = service, None
@@ -211,6 +214,7 @@ def test_stopping_frees_the_relay_port_even_when_a_step_fails(logged):
     service = bare_service(
         relay=relay, stop_listener=lambda: done.append('events'), save_details=fail, pages=Pages(),
         cameras=type('Cameras', (), {'stop': lambda self: done.append('doorbell')})(),
+        seek_previews=type('Previews', (), {'stop': lambda self: done.append('previews')})(),
         finder=type('Finder', (), {'stop': lambda self: done.append('search')})(),
         playback=type('Playback', (), {'on_stopped': lambda self, seconds: done.append('playback')})(),
         player=type('Player', (), {'last_time': 12.0})(),
@@ -218,7 +222,7 @@ def test_stopping_frees_the_relay_port_even_when_a_step_fails(logged):
     started = time.time()
     service.shut_down(worker)
     assert time.time() - started < 5  # inside the time Kodi allows
-    assert done == ['doorbell', 'events', 'search', 'playback', 'database'] and service.pages.saved == 1
+    assert done == ['doorbell', 'previews', 'events', 'search', 'playback', 'database'] and service.pages.saved == 1
     assert ('log_warning', "Stopping (timers): 'Service' object has no attribute 'timers_lock'") in logged
     assert ('log_warning', "Stopping (details): Unknown addon id 'plugin.video.kodiconnectforsilo'.") in logged
     again = socket.socket()

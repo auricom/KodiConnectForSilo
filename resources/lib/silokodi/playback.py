@@ -213,6 +213,7 @@ class Session(object):
         self.pref_key = None
         self.subtitle_state = None  # (enabled, track index) as last applied or saved
         self.subtitle_rules = None  # Silo's subtitle mode, language and forced switch (subtitleprefs.rules)
+        self.file_path = ''  # Silo's path of the file played, when it shows the account one (seekpreviews)
         # The audio track Silo picks for the profile (playeraudio): an ordinal
         # into the file's audio tracks, for direct play only.
         self.audio_track = None
@@ -543,6 +544,7 @@ class PlaybackManager(object):
         session.subtitle_rules = subtitleprefs.rules(item)
         # Intro, recap and credits ranges, for Up Next's Skip button and popup.
         session.markers = upnext.markers(played, item)
+        session.file_path = played.get('file_path') or ''
         session.credits_from = aftercredits.credits_from(played, item, session.markers)
         # The audio track Silo picks for this profile, which Kodi puts on as
         # it starts (a converted stream already carries it).

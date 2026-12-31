@@ -186,6 +186,7 @@ def test_the_player_starts_ticks_and_clears_it(monkeypatch):
     fake = SimpleNamespace(later=lambda *args: None, db=SimpleNamespace(), recently_played={}, client=None,
                            theme=SimpleNamespace(owns=lambda path: False), cameras=SimpleNamespace(av_started=done.append),
                            multiview=SimpleNamespace(av_started=done.append), tell_upnext=lambda s: None,
+                           seek_previews=SimpleNamespace(started=lambda s, at: done.append((s.content_id, at)), stop=lambda: None),
                            publish_playing=lambda content_id: None,
                            playback=SimpleNamespace(on_started=lambda path: playing, active=playing,
                                                     on_tick=lambda seconds, paused: None))
@@ -201,7 +202,7 @@ def test_the_player_starts_ticks_and_clears_it(monkeypatch):
         started=lambda s, scene: done.append((s.content_id, scene)), tick=done.append))
     player.onAVStarted()
     player.tick()
-    assert ('film-1', 'after') in done and done[-1] == 6001.0
+    assert ('film-1', 'after') in done and ('film-1', 6001.0) in done and done[-1] == 6001.0
 
 
 def test_every_scene_has_its_words():

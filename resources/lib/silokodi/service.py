@@ -21,7 +21,7 @@ import xbmc
 import xbmcgui
 
 from . import catchup, fileio, jump, kodi, kodidb, mapping, migrate, tracks, upnext, keymap
-from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, finder, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
+from . import aftercredits, bigart, cameras, castmates, catchmeup, channels, commands, customrows, house, display, errors, finder, highlights, iplayer, liveprompts, menu, multiview, notices, onshow, pageanswers, pictures, playeraudio, playersubs, preload, recents, seekpreviews, skinoptions, subtitlebrightness, theme, tvrows, youtubeahead
 from .theme import ThemePlayer
 from .watchmarks import Marks
 from . import api
@@ -320,7 +320,19 @@ class Player(xbmc.Player):
             subtitlebrightness.apply(self.service.client)
             if not playersubs.apply_pick(self.service, self, session):
                 playersubs.apply_pref(self.service, session)
+        self.preview(session)
         tracks.publish()
+
+    def preview(self, session):
+        """Pictures while the viewer seeks (seekpreviews): for a Silo title only."""
+        try:
+            at = self.getTime()
+        except RuntimeError:  # it has stopped already
+            session = None
+        if session:
+            self.service.seek_previews.started(session, at)
+        else:
+            self.service.seek_previews.stop()
 
     def onAVChange(self):
         # Another audio or subtitle track, whoever chose it.
@@ -416,6 +428,7 @@ class Player(xbmc.Player):
         # what was just watched; the BBC has it a few seconds later).
         self.service.tv_rows_due = time.time() + TV_AFTER_STOP  # the service's loop asks for them then
         self.credits_note.clear()
+        self.service.seek_previews.stop()
         for kind in upnext.MARKER_KINDS:
             kodi.clear_property('markers.' + kind)
         for field in PLAYING_FIELDS + EPISODE_FIELDS + ('cast_file',):
@@ -555,6 +568,7 @@ class Service(object):
         self.monitor = Monitor(self)
         self.version = kodi.version()
         self.cameras = cameras.Cameras(self.monitor)  # Skyline's Cameras page and doorbell panel
+        self.seek_previews = seekpreviews.SeekPreviews()  # pictures over the seek bar
         self.multiview = multiview.Multiview(self.monitor)  # Skyline's Multiview page
         self.house = house.House()  # Skyline's Home panel (house.py)
         self.on_show = onshow.OnShow()  # the screensaver waits while one of those pages is on show
@@ -768,6 +782,7 @@ class Service(object):
         was never closed."""
         steps = (('timers', self.cancel_timers),
                  ('doorbell', self.cameras.stop),
+                 ('seek previews', self.seek_previews.stop),
                  ('relay', self.relay.stop),
                  ('events', self.stop_listener),
                  ('search', self.finder.stop),
