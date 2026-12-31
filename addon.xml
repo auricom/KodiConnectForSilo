@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.93.0" provider-name="im85288">
+<addon id="plugin.video.kodiconnectforsilo" name="KodiConnectForSilo" version="0.94.0" provider-name="im85288">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
     <import addon="script.module.requests" version="2.22.0"/>
@@ -41,14 +41,14 @@
       <icon>icon.png</icon>
     </assets>
     <reuselanguageinvoker>true</reuselanguageinvoker>
-    <news>0.93.0: With Skyline 0.89.0, music has screens of its own. A song opens a playing view with its lyrics and the artist's picture, and albums and playlists have Play and Shuffle. With the Apple Music add-on there is a Music page too, with its mixes, your playlists and what you played lately, kept so that it opens at once.
+    <news>0.94.0: With Skyline 0.90.0, every button in Home's bar can be moved, not only your own items. The Apple Music add-on's Music page keeps a shelf that couldn't be loaded and asks for it again soon after, where it went missing for up to an hour.
+
+0.93.0: With Skyline 0.89.0, music has screens of its own. A song opens a playing view with its lyrics and the artist's picture, and albums and playlists have Play and Shuffle. With the Apple Music add-on there is a Music page too, with its mixes, your playlists and what you played lately, kept so that it opens at once.
 
 0.92.0: A film or episode you're watching again keeps its place: Kodi shows how far you got and offers Resume, as Silo does. Places you left before the update are picked up from Silo. With Skyline 0.87.0, the player's audio and subtitles panel switches at once.
 
 0.91.2: Fixes a rare Kodi crash as a show's or an episode's page opened with Skyline. Update Skyline to 0.86.1 with it.
 
-0.91.1: With Skyline, a title's page opens straight on the artwork Home already shows, with no dark flash the first time. A title's colour comes from its backdrop now, as Silo's own pages have it, so Home and the page match. The first sync after the update changes each title's colour once.
-
-0.91.0: With Skyline, search finds titles as you type and forgives small spelling mistakes, with titles to request after them and your last five searches kept. A title's page shows what else of yours each of its cast is in, the player shows the cast of what's playing, and a show's page says Returning, Ended or Upcoming.</news>
+0.91.1: With Skyline, a title's page opens straight on the artwork Home already shows, with no dark flash the first time. A title's colour comes from its backdrop now, as Silo's own pages have it, so Home and the page match. The first sync after the update changes each title's colour once.</news>
   </extension>
 </addon>

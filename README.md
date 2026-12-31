@@ -281,6 +281,13 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.94.0 (2026-12-31)
+- **Skyline's bar in any order (with Skyline 0.90.0):** the arrows on its Customise menu page move every button in Home's
+  bar, not only your own items, and one press puts the usual order back. The order is a setting of the skin's, so Home
+  has it as it opens. Deleting one of your two items leaves the other where it was.
+- **The Music page keeps its shelves:** a page of the Apple Music add-on's that failed to load counted as an empty one,
+  and its shelves were gone for up to an hour. What it had stays now, and it's asked for again within seconds.
+
 ### v0.93.0 (2026-12-31)
 - **Music (with Skyline 0.89.0):** a song you start opens the skin's playing view, in its cover's colour, with its lyrics
   followed line by line where they're timed. It works for any music Kodi plays; Skyline has a setting to leave the view
