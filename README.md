@@ -280,6 +280,13 @@ Android, in the `python:3.8` image), 3.11 (Kodi 21) and 3.14. Kodi's embedded Py
 
 ## Changes
 
+### v0.92.0 (2026-12-31)
+- **Watching something again keeps its place:** a film or episode you'd watched before, and stopped part way through
+  again, was in Silo's Continue Watching but had no progress in Kodi, and Resume wasn't offered. Kodi has its place now,
+  in every list, and resumes from it on any of your devices. Places left before the update are picked up from Silo.
+- **The player's audio and subtitles (with Skyline 0.87.0):** the tracks are listed as playback starts and follow Kodi's
+  own changes, and a choice shows at the press.
+
 ### v0.91.2 (2026-12-31)
 - **A rare Kodi crash fixed (with Skyline):** as a show's or an episode's page opened, the add-on asked the skin for a
   label many times a second, to put the episode row on the right episode. Kodi could be working out the same label for
