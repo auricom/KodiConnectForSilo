@@ -7,7 +7,8 @@ The add-on fetches each of its pages as it's opened, a second or two each on
 a TV box, so the rows are listed in the background and kept: the page opens
 with them at once. They're asked for again when the page opens, once they're
 FRESH old, and now and then while somebody is there who uses it; never while
-a video plays.
+a video plays. A page that didn't come (the connection was down) leaves the row
+it gave before, and is asked for again soon.
 
 What was played lately is the add-on's list and what was played here: Apple
 is told of each song, but not of the album or playlist it was started from,
@@ -31,6 +32,7 @@ MENU = 'plugin://%s/' % ADDON
 PAGE = MENU + '?action='
 LISTEN_NOW, PLAYLISTS, PLAYED = PAGE + 'listennow', PAGE + 'library&kind=playlists', PAGE + 'recent&kind=played'
 PAGE_SHOWN = 'Window.IsActive(home) + String.IsEqual(Window(Home).Property(silo.page),music)'
+YOURS = 'Your Playlists'  # the row after Listen Now's shelves
 SIGN_IN = 'signin'  # the entry its menu has until somebody signed in
 SHELVES = 4  # of Listen Now's
 CARDS = 12  # in a row: Skyline's build_home.py OTHER_CARDS
@@ -41,9 +43,9 @@ FRESH = 600  # seconds the rows are left alone, however often the page opens
 AGAIN = 3600  # seconds until they're asked for with the page closed...
 LATELY = 14 * 86400  # ...where it was opened within this
 REST = 60  # seconds since the remote was used: nobody is about to open it
-SOON = 15  # until the next try when the add-on gave nothing and there are no rows to show, else
+SOON = 15  # until the next try when the add-on gave nothing, or not every page, and some rows aren't there yet, else
 AFTER_FAILURE = 300  # this; doubles...
-AT_MOST = 6 * 3600  # ...up to this
+AT_MOST = 6 * 3600  # ...up to this, or AGAIN where most pages came
 GAP = 0.05  # seconds between two covers' colours
 KEPT = ('file', 'filetype', 'label', 'art', 'artist')  # of an entry
 # The colours of the last row's tiles, which have no picture.
@@ -55,7 +57,7 @@ def saved_path():
 
 
 def load():
-    """{'at', 'opened', 'signed_out', 'rows': [[title, [card]]], 'played': the row's name, 'here' and 'theirs':
+    """{'at' (0 while a page is still to come), 'opened', 'signed_out', 'rows': [[title, [card]]], 'played': the row's name, 'here' and 'theirs':
     [[when, entry]] of what was played here and what the add-on lists}."""
     try:
         with open(saved_path(), encoding='utf-8') as handle:
@@ -147,7 +149,14 @@ class MusicRows(object):
         self.wait = self.first_wait()
 
     def first_wait(self):
-        return AFTER_FAILURE if self.data['rows'] else SOON
+        whole = self.data['rows'] and self.data.get('at') and not self.data.get('signed_out')
+        return AFTER_FAILURE if whole else SOON
+
+    def later(self, at_most):
+        """The next try put off, each time for longer; how long."""
+        wait = self.wait
+        self.due, self.wait = time.time() + wait, min(wait * 2, at_most)
+        return wait
 
     def watch(self):
         """The thread."""
@@ -249,15 +258,17 @@ class MusicRows(object):
         found = self.rows()
         if found is None:
             if not self.interrupted():
-                kodi.log_warning('Music rows: nothing from the add-on, asking again in %d s' % self.wait)
-                self.due, self.wait = time.time() + self.wait, min(self.wait * 2, AT_MOST)
+                kodi.log_warning('Music rows: nothing from the add-on, asking again in %d s' % self.later(AT_MOST))
                 if not self.data['rows']:  # its own menu, rather than a page with nothing on it
                     self.data['rows'] = [self.menu_row()]
                     self.publish()
                     self.data['rows'] = []
             return
-        self.data.update(found, at=time.time())
-        self.wait = self.first_wait()
+        self.data.update(found)
+        if found['at']:
+            self.wait = self.first_wait()
+        else:
+            kodi.log_warning('Music rows: not every page came, asking again in %d s' % self.later(AGAIN))
         self.publish()
         if self.colour():
             self.publish()
@@ -273,21 +284,25 @@ class MusicRows(object):
                                                                      'hero.facts': menu.plain(asks)})]]
 
     def rows(self):
-        """{'rows', 'signed_out'} as the add-on has them now; None when it gave nothing or something began to play."""
+        """{'rows', 'signed_out', 'at'} as the add-on has them now, 'at' 0 when a page didn't come; None when it gave
+        nothing or something began to play."""
         pages = listing(MENU, 50)
         if not pages:
             return None
         sign_in = next((entry for entry in pages if action(entry) == SIGN_IN), None)
         if sign_in:
-            return {'signed_out': True, 'rows': [self.menu_row(sign_in.get('label'))]}
+            return {'signed_out': True, 'rows': [self.menu_row(sign_in.get('label'))], 'at': time.time()}
         tints = self.tints()
         played = next((menu.plain(entry.get('label')) for entry in pages if action(entry) == 'recent'), 'Recently Played')
-        rows_found = []
+        before = [] if self.data.get('signed_out') else self.data['rows']
+        rows_found, missed = [], []
 
         def add(title, address):
             if self.interrupted():
                 return False
             entries = listing(address)
+            if entries is None:
+                missed.append(address)
             if title.lower() == played.lower():
                 self.data['played'] = title
                 if entries is not None:
@@ -296,13 +311,20 @@ class MusicRows(object):
             entries = entries or []
             if title.lower() not in [row[0].lower() for row in rows_found]:
                 cards = [card(entry, title, tints) for entry in entries if action(entry) and picture(entry)]
+                if not cards and address in missed:
+                    cards = next((kept for name, kept in before if name.lower() == title.lower()), [])
                 if cards:
                     rows_found.append([title, cards])
             return True
-        for shelf in listing(LISTEN_NOW, 30) or []:
+        shelves = listing(LISTEN_NOW, 30)
+        if shelves is None:
+            missed.append(LISTEN_NOW)
+            names = [title for title, _ in before]
+            rows_found += before[:names.index(YOURS) if YOURS in names else -1][:SHELVES]
+        for shelf in shelves or []:
             if is_page(shelf) and len(rows_found) < SHELVES and not add(menu.plain(shelf.get('label')), shelf['file']):
                 return None
-        if not add('Your Playlists', PLAYLISTS):
+        if not add(YOURS, PLAYLISTS):
             return None
         if played.lower() not in [row[0].lower() for row in rows_found] and not add(played, PLAYED):
             return None
@@ -310,7 +332,7 @@ class MusicRows(object):
             return None
         others = [entry for entry in pages if is_page(entry) and action(entry) not in ('', 'listennow')]
         rows_found.append(['More', [tile(entry, place) for place, entry in enumerate(others)]])
-        return {'signed_out': False, 'rows': rows_found[:ROWS]}
+        return {'signed_out': False, 'rows': rows_found[:ROWS], 'at': 0 if missed else time.time()}
 
     def colour(self):
         """Each card's colour from its cover, where it has none yet; whether any came."""

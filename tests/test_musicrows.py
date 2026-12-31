@@ -164,6 +164,65 @@ def test_an_add_on_that_gives_nothing_is_asked_again_soon_then_less(box):
     assert box.rows.due - box.now == musicrows.AFTER_FAILURE
 
 
+def test_a_page_that_did_not_come_is_asked_for_again_soon(box):
+    shelves = box.pages.pop(LISTEN_NOW)  # the connection was down for that one, just after the sign-in
+    box.shown = True
+    box.rows.tick()
+    assert titles(box) == ['Your Playlists', 'Recently Played', 'More']
+    waits = []
+    for _ in range(2):
+        waits.append(box.rows.due - box.now)
+        box.now, box.asked = box.rows.due, []
+        box.rows.tick()
+        assert box.asked
+    assert waits == [15, 30]
+    box.rows, box.asked = box.make(), []  # and at once after a restart
+    box.rows.tick()
+    assert box.asked and box.rows.due - box.now == 15
+    box.pages[LISTEN_NOW], box.now = shelves, box.rows.due
+    box.rows.tick()
+    assert len(titles(box)) == 7
+    box.now, box.asked = box.now + musicrows.FRESH - 1, []
+    box.rows.tick()
+    assert box.asked == []
+
+
+@pytest.mark.parametrize('page', [LISTEN_NOW, PAGE + 'listennow&id=1', PLAYLISTS, PLAYED])
+def test_a_page_that_did_not_come_leaves_its_rows(box, page):
+    box.rows.tick()
+    before = json.loads(json.dumps(box.rows.data['rows']))
+    kept = box.pages.pop(page)
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    box.rows.tick()
+    assert box.rows.data['rows'] == before
+    assert box.rows.due - box.now == musicrows.AFTER_FAILURE
+    box.pages[page], box.now, box.asked = kept, box.rows.due, []
+    box.rows.tick()
+    assert page in box.asked and box.rows.data['at'] == box.now
+
+
+def test_one_page_that_never_comes_holds_the_others_up_an_hour_at_most(box):
+    box.rows.tick()
+    del box.pages[PAGE + 'listennow&id=1']
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    for number in range(8):
+        box.pages[PLAYLISTS] = [folder('playlist&id=%d' % number, 'Mine %d' % number, 'mine.jpg')]
+        box.rows.tick()
+        assert dict(box.rows.data['rows'])['Your Playlists'][0]['card.title'] == 'Mine %d' % number
+        assert box.rows.due - box.now <= musicrows.AGAIN
+        box.now = box.rows.due
+
+
+def test_after_a_sign_in_a_page_that_did_not_come_is_asked_for_soon(box):
+    signed_in = box.pages[MENU]
+    box.pages[MENU] = [folder('signin', 'Sign in with an account')] + signed_in
+    box.rows.tick()
+    box.pages[MENU], box.shown = signed_in, True
+    del box.pages[LISTEN_NOW]
+    box.rows.tick()
+    assert titles(box) == ['Your Playlists', 'Recently Played', 'More'] and box.rows.due - box.now == 15
+
+
 def test_a_video_starting_stops_the_asking_without_counting_as_a_failure(box, monkeypatch):
     ask = box.jsonrpc
 
