@@ -17,11 +17,13 @@ import xbmcgui
 
 from . import kodi, mapping, songnames
 
-ASKED = 'music.open'  # set by what starts songs here (a card, Play): the playing view opens for the next one (music.py)
+# Set by what starts songs here (a card: its address, or Play): the playing view opens for the next one (music.py).
+ASKED = 'music.open'
 WINDOW = 'music'  # Kodi's name for it (MyMusicNav.xml)
 SONGS = 50  # Skyline's list of songs (build_music.py)
 NAMES_KEPT = 300
 KIND = re.compile(r'\b(album|playlist)\b', re.I)  # what a page's address says it is
+LIST = re.compile(r'[?&]action=(album|playlist)(&|$)')  # and one with an album's or playlist's own songs
 FIELDS = ('title', 'name', 'named', 'sub', 'art', 'tint')
 ROOM = 13.7  # ems its name has on each of two lines (Skyline's build_music.py)
 
@@ -89,12 +91,29 @@ class Pages(object):
             self.names.clear()
         self.names[address] = (title, '' if picture.startswith('Default') else picture, self.names.get(address, ('', '', ''))[2])
 
+    def known(self, address):
+        """(title, picture, artist) of a page, as far as they're known; one of Skyline's cards gave its own."""
+        if address in self.names or kodi.get_property('music.page.path') != address:
+            return self.names.get(address, ('', '', ''))
+        return tuple(kodi.get_property('music.page.' + name) for name in ('title', 'art', 'artist'))
+
+    def open_list(self):
+        """The album or playlist open, as an add-on lists it (musicrows.py's entries); None on any other page."""
+        address = xbmc.getInfoLabel('Container.FolderPath')
+        found = LIST.search(address)
+        if not found or not xbmc.getCondVisibility('Window.IsActive(%s)' % WINDOW):
+            return None
+        title, picture, artist = self.known(address)
+        if not title:
+            return None
+        return {'file': address, 'filetype': 'directory', 'art': {'thumb': picture or listed('Icon', 0)},
+                'label': '%s - %s' % (artist, title) if artist and found.group(1) == 'album' else title}
+
     def publish(self, address, songs):
         """The page's name, facts and picture, then its colour."""
         page = 'music.page.'
-        known = kodi.get_property(page + 'path') == address  # one of Skyline's cards, which gave them
-        title, picture, artist = self.names.get(address) or (
-            tuple(kodi.get_property(page + name) for name in ('title', 'art', 'artist')) if known else ('', '', ''))
+        known = kodi.get_property(page + 'path') == address
+        title, picture, artist = self.known(address)
         has_songs = xbmc.getCondVisibility('Container.Content(songs)') and songs.isdigit()
         if has_songs:
             title, found = album_name(title, xbmc.getInfoLabel('Container(%d).ListItemAbsolute(0).Album' % SONGS))

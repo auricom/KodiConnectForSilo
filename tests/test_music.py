@@ -334,3 +334,86 @@ def test_play_queues_the_songs_listed(box, monkeypatch, shuffle):
 def test_play_on_an_empty_page_leaves_the_queue(box):
     musicpages.play()
     assert musicpages.ASKED not in box.props
+
+
+# ----- what a song was started from -----
+
+MIX = 'plugin://x/?action=playlist&id=5'
+
+
+@pytest.fixture
+def heard(box):
+    found = []
+    box.music.heard = found.append
+    box.music.pages.names[MIX] = ('Mix', 'mix.jpg', '')
+    box.true.add('Window.IsActive(music)')
+    box.labels['Container.FolderPath'] = MIX
+    return found
+
+
+def test_the_playlist_a_song_was_picked_from_is_told(box, heard):
+    play(box, 'One')
+    box.labels['ListItem.Title'] = 'One'
+    box.music.started(SONG)
+    assert heard == [{'file': MIX, 'filetype': 'directory', 'label': 'Mix', 'art': {'thumb': 'mix.jpg'}}]
+    box.music.tick()
+    play(box, 'Two', '2')  # the queue moves on by itself
+    box.music.started(SONG)
+    assert len(heard) == 1
+
+
+def test_an_album_is_told_with_its_artist_through_a_silent_hand_over(box, heard):
+    album = MIX.replace('playlist', 'album')
+    box.labels.update({'Container.FolderPath': album, 'Container(50).ListItemAbsolute(0).Icon': 'song.jpg'})
+    box.music.pages.names[album] = ('Album', '', 'Band')
+    box.props[musicpages.ASKED] = '1'
+    play(box, 'One', '1', '/addons/x/silence.wav')
+    box.music.started('/addons/x/silence.wav')
+    assert heard == []
+    box.true.discard('Window.IsActive(music)')
+    play(box)
+    box.music.started(SONG)
+    assert [(one['label'], one['art']['thumb']) for one in heard] == [('Band - Album', 'song.jpg')]
+
+
+def test_a_card_played_is_told_by_its_address(box, heard):
+    box.true.discard('Window.IsActive(music)')
+    box.props[musicpages.ASKED] = 'plugin://x/?action=station&id=7'
+    play(box)
+    box.music.started(SONG)
+    assert heard == ['plugin://x/?action=station&id=7'] and box.opened == VIEW
+
+
+@pytest.mark.parametrize('address', ['plugin://x/?action=search&q=playlist', 'plugin://x/?action=library&kind=playlists', ''])
+def test_a_song_of_no_album_or_playlist_is_not(box, heard, address):
+    box.labels['Container.FolderPath'] = address
+    box.props[musicpages.ASKED] = '1'
+    play(box)
+    box.music.started(SONG)
+    assert heard == []
+
+
+# ----- the artist's picture -----
+
+@pytest.mark.parametrize('shape', ['1920x480sr', '1920x960bb', '1080x1080bb', '1200x1200'])
+def test_an_artist_s_picture_is_asked_for_as_high_as_the_screen(shape):
+    server = 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ab/cd/'
+    wanted = server + 'x.jpg/1440x1080sr.jpg'
+    assert music.artist_picture(server + 'x.jpg/%s.jpg' % shape, 'cover.jpg') == wanted
+    assert music.artist_picture('image://%s/' % music.quote(server + 'x.jpg/%s.jpg' % shape, safe=''), '') == wanted
+
+
+def test_any_other_is_left_as_it_is():
+    for address in ('https://pictures.example/x.jpg/1920x480sr.jpg', '/music/band/fanart.jpg', ''):
+        assert music.artist_picture(address, 'cover.jpg') == address
+    assert music.artist_picture('cover.jpg', 'cover.jpg') == music.artist_picture('image://cover.jpg/', 'cover.jpg') == ''
+
+
+def test_the_picture_goes_with_the_song(box):
+    play(box)
+    box.labels.update({'Player.Art(fanart)': 'band.jpg', 'MusicPlayer.Cover': 'c.jpg'})
+    box.music.tick()
+    assert box.props['music.artist'] == 'band.jpg'
+    box.true.discard('Player.HasAudio')
+    box.music.tick()
+    assert box.props['music.artist'] == ''

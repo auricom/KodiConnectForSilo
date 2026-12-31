@@ -193,3 +193,92 @@ def test_a_spoilt_file_starts_again(box, text):
     assert musicrows.load()['rows'] == []
     fileio.write_json(musicrows.saved_path(), {'rows': [['A', []]]})
     assert json.load(open(musicrows.saved_path()))['rows'] == musicrows.load()['rows'] == [['A', []]]
+
+
+# ----- what was played lately -----
+
+def lately(box):
+    return [card['card.title'] for card in dict(box.rows.data['rows']).get('Recently Played', [])]
+
+
+def a_playlist(number, title='Played Here'):
+    return {'file': PAGE + 'playlist&id=h%d' % number, 'filetype': 'directory', 'label': title, 'art': {'thumb': 'h%d.jpg' % number}}
+
+
+def test_what_was_played_here_goes_first_at_once(box):
+    box.rows.tick()
+    box.asked, box.published = [], []
+    box.rows.heard(a_playlist(1))
+    box.rows.heard(PAGE + 'station&id=2')  # a card of the page, by its address
+    box.rows.tick()
+    assert lately(box) == ['Station 2', 'Played Here', 'Some Album'] and box.asked == []
+    station, playlist = dict(box.rows.data['rows'])['Recently Played'][:2]
+    assert (station['music.play'], station['hero.facts']) == (PAGE + 'station&id=2', u'Station \u00b7 Recently Played')
+    assert (playlist['music.path'], playlist['hero.facts']) == (PAGE + 'playlist&id=h1', u'Playlist \u00b7 Recently Played')
+    assert playlist['tint'] and box.published[-1][1]['silo.music.6.2.tint'] == playlist['tint']
+    box.rows.heard(a_playlist(1))
+    box.rows.tick()
+    assert lately(box) == ['Played Here', 'Station 2', 'Some Album']
+    box.rows = box.make()  # kept over a restart, and when the rows are asked for again
+    assert lately(box) == ['Played Here', 'Station 2', 'Some Album']
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    box.rows.tick()
+    assert box.asked and lately(box) == ['Played Here', 'Station 2', 'Some Album']
+
+
+def test_what_was_played_elsewhere_since_goes_before_it(box):
+    box.rows.tick()
+    box.rows.heard(a_playlist(1))
+    box.rows.tick()
+    box.pages[PLAYED].insert(0, folder('album&id=7', 'Another Band - Another Album', 'another.jpg'))
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    box.rows.tick()
+    assert lately(box) == ['Another Album', 'Played Here', 'Some Album']
+    box.pages[PLAYED].reverse()  # and the first one again
+    box.now += musicrows.FRESH
+    box.rows.tick()
+    assert lately(box) == ['Some Album', 'Another Album', 'Played Here']
+
+
+def test_a_row_comes_for_it_where_the_add_on_has_none(box):
+    box.pages[PLAYED] = []
+    box.rows.tick()
+    assert 'Recently Played' not in titles(box)
+    box.rows.heard(a_playlist(1))
+    box.rows.tick()
+    assert titles(box)[-2:] == ['Recently Played', 'More'] and lately(box) == ['Played Here']
+
+
+def test_a_list_that_did_not_come_leaves_what_was_known(box):
+    box.rows.tick()
+    del box.pages[PLAYED]
+    box.shown, box.now = True, NOW + musicrows.FRESH
+    box.rows.tick()
+    assert lately(box) == ['Some Album']
+
+
+def test_only_so_many_are_kept(box):
+    box.rows.tick()
+    for number in range(20):
+        box.rows.heard(a_playlist(number, 'Mix %d' % number))
+    box.rows.tick()
+    assert lately(box) == ['Mix %d' % number for number in range(19, 7, -1)]
+    assert len(box.rows.data['here']) == musicrows.CARDS
+
+
+def test_one_without_a_cover_or_no_longer_there_is_left_out(box):
+    box.rows.tick()
+    box.rows.heard(dict(a_playlist(1), art={'thumb': 'DefaultFolder.png'}))
+    box.rows.heard(PAGE + 'station&id=99')
+    box.rows.tick()
+    assert lately(box) == ['Some Album']
+
+
+def test_rows_kept_by_an_older_version_are_asked_for_at_once(box):
+    box.rows.tick()
+    del box.rows.data['played']
+    fileio.write_json(musicrows.saved_path(), box.rows.data)
+    box.asked = []
+    box.rows = box.make()
+    box.rows.tick()
+    assert box.asked and box.rows.data['played'] == 'Recently Played'

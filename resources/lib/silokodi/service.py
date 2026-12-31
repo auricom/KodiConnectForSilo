@@ -614,6 +614,7 @@ class Service(object):
             ready=lambda: self.store.signed_in and xbmc.getSkinDir() == keymap.SKIN, rested=preload.soon)
         self.music = music.Music(self.monitor, self.player, self.theme.owns)  # Skyline's music playing view
         self.music_rows = musicrows.MusicRows(self.monitor, self.publish_values, self.music.tint)  # and its Music page
+        self.music.heard = self.music_rows.heard
         self.youtube = youtubeahead.YouTubeAhead(self.monitor)  # its TV screen loaded before it's opened
         # Tasks in order, but Home's cards first: they show the viewer's own
         # changes (a title marked watched) and would otherwise wait behind a

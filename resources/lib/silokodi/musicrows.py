@@ -9,6 +9,11 @@ with them at once. They're asked for again when the page opens, once they're
 FRESH old, and now and then while somebody is there who uses it; never while
 a video plays.
 
+What was played lately is the add-on's list and what was played here: Apple
+is told of each song, but not of the album or playlist it was started from,
+so its list has only what was played with other apps. An address or a page a
+song was started from (heard) goes first at once.
+
 Each card has its cover's colour (music.cover_tint), for the page and the
 album's or playlist's own. Working it out also has Kodi keep the cover."""
 import json
@@ -40,6 +45,7 @@ SOON = 15  # until the next try when the add-on gave nothing and there are no ro
 AFTER_FAILURE = 300  # this; doubles...
 AT_MOST = 6 * 3600  # ...up to this
 GAP = 0.05  # seconds between two covers' colours
+KEPT = ('file', 'filetype', 'label', 'art', 'artist')  # of an entry
 # The colours of the last row's tiles, which have no picture.
 TILES = ((0.75, 0.25, 0.35), (0.3, 0.35, 0.8), (0.1, 0.55, 0.45), (0.75, 0.45, 0.1), (0.5, 0.25, 0.7), (0.1, 0.45, 0.7))
 
@@ -49,15 +55,17 @@ def saved_path():
 
 
 def load():
-    """{'at', 'opened', 'signed_out', 'rows': [[title, [card]]]}."""
+    """{'at', 'opened', 'signed_out', 'rows': [[title, [card]]], 'played': the row's name, 'here' and 'theirs':
+    [[when, entry]] of what was played here and what the add-on lists}."""
     try:
         with open(saved_path(), encoding='utf-8') as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         data = {}
     data = data if isinstance(data, dict) else {}
-    if not isinstance(data.get('rows'), list):
-        data['rows'] = []
+    for name in ('rows', 'here', 'theirs'):
+        if not isinstance(data.get(name), list):
+            data[name] = []
     return data
 
 
@@ -71,6 +79,25 @@ def listing(address, count=CARDS):
 def action(entry):
     """What an entry's address asks the add-on for: 'album', 'playlist', 'station'..., '' for none."""
     return (parse_qs(urlsplit(entry.get('file') or '').query).get('action') or [''])[0]
+
+
+def identity(entry):
+    """What an entry is, whichever page listed it."""
+    asks = parse_qs(urlsplit(entry.get('file') or '').query)
+    return (action(entry), asks['id'][0]) if asks.get('id') else entry.get('file')
+
+
+def stamped(entries, before, now):
+    """[[when, entry]] of the add-on's list of what was played lately, which has no times: those that came in at
+    its top since before (the same, last time) were played now; the rest keep theirs."""
+    times = {identity(entry): when for when, entry in before}
+    top = identity(before[0][1]) if before else None
+    found, came = [], bool(before)
+    for place, entry in enumerate(entries):
+        key = identity(entry)
+        came = came and (key not in times or (place == 0 and key != top))
+        found.append([now - place / 1000.0 if came else times.get(key, 0), {name: entry[name] for name in KEPT if name in entry}])
+    return found
 
 
 def is_page(entry):
@@ -115,6 +142,7 @@ class MusicRows(object):
         self.data = load()
         self.shown = False
         self.there = None  # whether the add-on is, once looked
+        self.notes = []  # (when, what) songs were started from, until the next look
         self.due = 0  # not before then, after a failure
         self.wait = self.first_wait()
 
@@ -144,8 +172,61 @@ class MusicRows(object):
         opened, self.shown = shown and not self.shown, shown
         if opened:
             self.data['opened'] = time.time()
+        if self.notes:
+            self.note()
         if self.wanted(opened):
             self.fill()
+
+    # ----- what was played lately -----
+
+    def heard(self, source):
+        """What a song was just started from: a card's address, or an album or playlist (musicpages.open_list)."""
+        self.notes.append((time.time(), source))
+
+    def note(self):
+        """Those go first in the row, which shows it at once."""
+        came = False
+        while self.notes:
+            when, source = self.notes.pop(0)
+            entry = source if isinstance(source, dict) else self.carded(source)
+            if entry and picture(entry):
+                here = [one for one in self.data['here'] if identity(one[1]) != identity(entry)]
+                self.data['here'], came = ([[when, entry]] + here)[:CARDS], True
+        if not came or self.data.get('signed_out'):
+            return
+        title = self.data.get('played') or 'Recently Played'
+        row = [title, [card(entry, title, self.tints()) for entry in self.lately()]]
+        found = self.data['rows']
+        place = next((n for n, (name, _) in enumerate(found) if name.lower() == title.lower()), None)
+        if place is not None:
+            found[place] = row
+        elif found and len(found) < ROWS:
+            found.insert(len(found) - 1, row)
+        self.publish()
+        if self.colour():
+            self.publish()
+        fileio.write_json(saved_path(), self.data)
+
+    def carded(self, address):
+        """The card here that plays address, as an entry."""
+        for _, cards in self.data['rows']:
+            for one in cards:
+                if one.get('music.play') == address:
+                    return {'file': address, 'filetype': 'file', 'label': one['card.title'], 'art': {'thumb': one.get('art.poster')}}
+        return None
+
+    def lately(self):
+        """Both lists as one, the last played first."""
+        found = {}
+        for when, entry in sorted(self.data['here'] + self.data['theirs'], key=lambda one: -one[0]):
+            found.setdefault(identity(entry), entry)
+        return [entry for entry in found.values() if action(entry) and picture(entry)][:CARDS]
+
+    def tints(self):
+        """{cover: its colour} of the cards there are."""
+        return {one.get('art.poster'): one.get('tint') for _, cards in self.data['rows'] for one in cards if one.get('tint')}
+
+    # ----- asking for them -----
 
     def wanted(self, opened):
         now = time.time()
@@ -153,6 +234,8 @@ class MusicRows(object):
             return False
         age = now - (self.data.get('at') or 0)
         if not self.data['rows'] or (opened and self.data.get('signed_out')):
+            return True
+        if not self.data.get('played') and not self.data.get('signed_out'):  # kept by a version that didn't know it
             return True
         return (self.shown and age >= FRESH) or (
             age >= AGAIN and now - (self.data.get('opened') or 0) < LATELY and xbmc.getGlobalIdleTime() < REST)
@@ -197,13 +280,20 @@ class MusicRows(object):
         sign_in = next((entry for entry in pages if action(entry) == SIGN_IN), None)
         if sign_in:
             return {'signed_out': True, 'rows': [self.menu_row(sign_in.get('label'))]}
-        tints = {one.get('art.poster'): one.get('tint') for _, cards in self.data['rows'] for one in cards if one.get('tint')}
+        tints = self.tints()
+        played = next((menu.plain(entry.get('label')) for entry in pages if action(entry) == 'recent'), 'Recently Played')
         rows_found = []
 
         def add(title, address):
             if self.interrupted():
                 return False
-            entries = listing(address) or []
+            entries = listing(address)
+            if title.lower() == played.lower():
+                self.data['played'] = title
+                if entries is not None:
+                    self.data['theirs'] = stamped(entries, self.data['theirs'], time.time())
+                entries = self.lately()
+            entries = entries or []
             if title.lower() not in [row[0].lower() for row in rows_found]:
                 cards = [card(entry, title, tints) for entry in entries if action(entry) and picture(entry)]
                 if cards:
@@ -212,7 +302,6 @@ class MusicRows(object):
         for shelf in listing(LISTEN_NOW, 30) or []:
             if is_page(shelf) and len(rows_found) < SHELVES and not add(menu.plain(shelf.get('label')), shelf['file']):
                 return None
-        played = next((menu.plain(entry.get('label')) for entry in pages if action(entry) == 'recent'), 'Recently Played')
         if not add('Your Playlists', PLAYLISTS):
             return None
         if played.lower() not in [row[0].lower() for row in rows_found] and not add(played, PLAYED):

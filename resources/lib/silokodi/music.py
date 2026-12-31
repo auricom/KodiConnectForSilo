@@ -37,6 +37,8 @@ REST = u'\u00b7  \u00b7  \u00b7'
 TIME = re.compile(r'\[(\d+):(\d+)(?:[.:](\d+))?\]')
 TAG = re.compile(r'^\s*\[[a-zA-Z#]+:.*\]\s*$')  # [ar:...], [offset:...]
 TINTS_KEPT = 200
+SHAPE = re.compile(r'^(https?://[^/]+\.mzstatic\.com/.+/)\d+x\d+[a-z]*(\.\w+)$')  # a picture's address on Apple's server ends in its size
+BESIDE = '1440x1080sr'  # and this one, cut round who's in it, is as high as the screen and puts them clear of the cover
 # How wide Skyline's places for a song's name are, in ems (build_music.py): the playing view's two lines, and the pill on the pages.
 VIEW_ROOM, PILL_ROOM = 17.7, 14.0
 
@@ -94,6 +96,13 @@ def vivid(pixels):
     return tuple(sum(pixel[n] for pixel in pixels) / 255.0 / count for n in range(3))
 
 
+def artist_picture(address, cover):
+    """The artist's picture for the view, '' for none: some add-ons give a song's cover again. Apple has a wide
+    picture, a shallow banner or a square for one; its server cuts any of them to the shape asked for."""
+    address, cover = mapping.art_text(address), mapping.art_text(cover)
+    return '' if address == cover else SHAPE.sub(r'\g<1>%s\2' % BESIDE, address)
+
+
 def cover_tint(address):
     """A cover's colour as the page's (mapping.page_tint), '' for none: Kodi
     may lack the picture library, or not have the picture."""
@@ -129,6 +138,8 @@ class Music(object):
         self.view = self.words = None  # Kodi's window and its list
         self.stopped_at, self.by_itself = 0, False  # when the last song did, and whether it ended
         self.opens = False  # the view was to open for a silent hand-over: for the song after it
+        self.source = None  # and what that was started from
+        self.heard = lambda source: None  # told what a song was started from (musicrows.py)
         self.tints = {}  # cover -> its colour
         self.layer = '0'
         self.pages = musicpages.Pages(self.tint)
@@ -149,23 +160,29 @@ class Music(object):
         """A song sounds (the service's player, from its onAVStarted)."""
         if xbmc.getSkinDir() != keymap.SKIN or not keymap.skin_has(keymap.MUSIC_FILE):
             return
-        opens = self.wanted()
+        asked = kodi.get_property(musicpages.ASKED)
+        kodi.set_property(musicpages.ASKED, '')
+        chosen = bool(asked) or self.picked()
+        if chosen:
+            self.source = self.pages.open_list() or (asked if asked != '1' else '')
+        opens = self.wanted(chosen)
         if os.path.basename(playing) == SILENT:
             self.opens = opens
             return
+        source, self.source = self.source, None
+        if source:
+            self.heard(source)
         opens, self.opens = opens or self.opens, False
         if opens:
             kodi.background('music-view', self.open_view)
 
-    def wanted(self):
+    def wanted(self, chosen):
         """Whether the song that just started brings up the playing view."""
-        asked = kodi.get_property(musicpages.ASKED)
-        kodi.set_property(musicpages.ASKED, '')
         follows = self.by_itself and time.time() - self.stopped_at < FOLLOWS
         self.by_itself = False
         if xbmc.getCondVisibility('%s | Window.IsVisible(%s) | Window.IsActive(slideshow)' % (STAYS, VIEW)):
             return False
-        return bool(asked) or not (follows or self.song) or self.picked()
+        return chosen or not (follows or self.song)
 
     @staticmethod
     def picked():
@@ -226,6 +243,7 @@ class Music(object):
         title = song[1] if song else ''
         for name, value in (('on', '1' if song else ''), ('at', str(max(0, place))),
                             ('title', songnames.two_lines(title, VIEW_ROOM)), ('name', songnames.one_line(title, PILL_ROOM)),
+                            ('artist', artist_picture(xbmc.getInfoLabel('Player.Art(fanart)'), xbmc.getInfoLabel('MusicPlayer.Cover')) if song else ''),
                             ('album', songnames.album_shown(title, xbmc.getInfoLabel('MusicPlayer.Album')) if song else ''),
                             ('song', title),  # last: whose they are
                             ('lyrics', 'timed' if self.times else 'plain' if self.lines else '')):
