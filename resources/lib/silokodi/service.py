@@ -164,7 +164,7 @@ REMINDER_CHANNELS_AHEAD = 1200  # seconds before kick-off a reminder without cha
 TEAM_REMINDERS_EVERY, TEAM_REMINDERS_FIRST = 30 * 60, 5 * 60
 # The playing title's details for a skin's player (silokodi.playing.*).
 PLAYING_FIELDS = ('rating.imdb', 'rating.tmdb', 'rating.rtcritic', 'badge1', 'badge2', 'badge3', 'dv', 'mpaa',
-                  'air_date')
+                  'air_date', 'tint')
 # The playing episode's season and next episode, for the player's Episodes and
 # Next Episode buttons (upnext.player_episodes).
 EPISODE_FIELDS = ('season_path', 'episode_index', 'next', 'next_label')
@@ -320,6 +320,11 @@ class Player(xbmc.Player):
             subtitlebrightness.apply(self.service.client)
             if not playersubs.apply_pick(self.service, self, session):
                 playersubs.apply_pref(self.service, session)
+        tracks.publish()
+
+    def onAVChange(self):
+        # Another audio or subtitle track, whoever chose it.
+        tracks.publish()
 
     def onPlayBackStopped(self):
         clear_working()
@@ -2730,14 +2735,16 @@ class Service(object):
     def publish_playing(self, content_id):
         """The playing title's details as a Silo-style skin's hero and info
         page have them, for its player (silokodi.playing.*): an episode's
-        series' ratings and age rating, Silo's badges (Atmos too) and its air
-        date, none of which Kodi's player gives."""
+        series' ratings and age rating, Silo's badges (Atmos too), its air
+        date and its colour, none of which Kodi's player gives."""
         row = self.db.get(content_id) if content_id else None
         props = {}
         if row and row.get('kodi_id') is not None and row.get('kind') in ('movie', 'episode'):
             cached = self.details.get(row['kind'], row['kodi_id'])
             if cached:
-                props = mapping.skyline_properties(row['kind'], cached['details'], cached.get('show'))
+                art = cached['details'].get('art') or {}
+                props = dict(mapping.skyline_properties(row['kind'], cached['details'], cached.get('show')),
+                             **{'silo.tint': mapping.art_text(art.get('silotint') or art.get('tvshow.silotint'))})
         for field in PLAYING_FIELDS:
             kodi.set_property('playing.' + field, props.get('silo.' + field, ''))
         kodi.set_property('playing.cast_file', self.playing_cast(content_id, row))

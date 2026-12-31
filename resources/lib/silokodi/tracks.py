@@ -1,19 +1,24 @@
 # -*- coding: utf-8 -*-
 """The playing video's audio and subtitle tracks, for a skin's player sheet.
 
-A skin can't list a video's tracks itself (it only sees the current one),
-so a Silo-style skin's Options sheet sends
+A skin can't list a video's tracks itself (it only sees the current one), so
+the service publishes them as a video starts and as they change, and a
+Silo-style skin's player sends
 
-    NotifyAll(silokodi,tracks.refresh)         when it opens
+    NotifyAll(silokodi,tracks.refresh)         as its list opens
     NotifyAll(silokodi,tracks.audio.<index>)   to switch audio
     NotifyAll(silokodi,tracks.sub.<index>)     to switch subtitles
     NotifyAll(silokodi,tracks.sub.off)         to turn them off
 
-and the service publishes the tracks as Home window properties:
+The Home window properties:
 
     silo.tracks.audio.<n>.label / .detail / .index / .current   (n 1-MAX_AUDIO)
     silo.tracks.sub.<n>.label / .detail / .index / .current     (n 1-MAX_SUBTITLES)
     silo.tracks.audio.count, silo.tracks.sub.count, silo.tracks.sub.off ('true' when off)
+    silo.tracks.audio.row, silo.tracks.sub.row     the current one's row in a list, from 0, for a
+        skin's SetFocus (the subtitles' has Off first); '' when there's none
+    silo.tracks.audio.place, silo.tracks.sub.place  the same as "row0", to compare with a list
+        item's property (Kodi takes a bare number there for one of its own texts)
 """
 import xbmc
 
@@ -23,6 +28,7 @@ SENDER = 'silokodi'
 PREFIX = 'Other.tracks.'
 MAX_AUDIO = 10
 MAX_SUBTITLES = 30
+_published = {}  # what the skin has: a refresh sets only what changed, most of the slots being empty
 
 
 def language(code):
@@ -78,6 +84,13 @@ def track_properties(details):
             for field in ('label', 'detail', 'index', 'current'):
                 props['silo.tracks.%s.%d.%s' % (kind, n, field)] = entry.get(field, '')
         props['silo.tracks.%s.count' % kind] = str(min(len(entries), limit))
+        # Off is the subtitles' first row, and the current one while they're off.
+        rows = [entry['current'] for entry in entries[:limit]]
+        if kind == 'sub':
+            rows.insert(0, '' if subtitles_on else 'true')
+        row = str(rows.index('true')) if 'true' in rows else ''
+        props['silo.tracks.%s.row' % kind] = row
+        props['silo.tracks.%s.place' % kind] = row and 'row' + row
     props['silo.tracks.sub.off'] = '' if subtitles_on else 'true'
     return props
 
@@ -89,14 +102,18 @@ def video_player():
     return None
 
 
-def publish():
+def publish(**chosen):
+    """The playing video's tracks as they are, or with the one just chosen as the current one already: Kodi takes a
+    moment to switch (it says when it has, Player.onAVChange), and a list's tick should move at the press."""
     player = video_player()
     if player is None:
         return
-    details = kodi.jsonrpc('Player.GetProperties', playerid=player, properties=[
-        'audiostreams', 'currentaudiostream', 'subtitles', 'currentsubtitle', 'subtitleenabled']) or {}
+    details = dict(kodi.jsonrpc('Player.GetProperties', playerid=player, properties=[
+        'audiostreams', 'currentaudiostream', 'subtitles', 'currentsubtitle', 'subtitleenabled']) or {}, **chosen)
     for key, value in track_properties(details).items():
-        kodi.HOME.setProperty(key, value)
+        if _published.get(key) != value:
+            kodi.HOME.setProperty(key, value)
+            _published[key] = value
 
 
 def handle(sender, method):
@@ -104,14 +121,17 @@ def handle(sender, method):
     if sender != SENDER or not method.startswith(PREFIX):
         return False
     request = method[len(PREFIX):]
-    player = video_player()
+    player, chosen = video_player(), {}
     if player is not None:
         kind, _, value = request.partition('.')
         if kind == 'audio' and value.isdigit():
             kodi.jsonrpc('Player.SetAudioStream', playerid=player, stream=int(value))
+            chosen = {'currentaudiostream': {'index': int(value)}}
         elif kind == 'sub' and value == 'off':
             kodi.jsonrpc('Player.SetSubtitle', playerid=player, subtitle='off')
+            chosen = {'subtitleenabled': False}
         elif kind == 'sub' and value.isdigit():
             kodi.jsonrpc('Player.SetSubtitle', playerid=player, subtitle=int(value), enable=True)
-    publish()
+            chosen = {'currentsubtitle': {'index': int(value)}, 'subtitleenabled': True}
+    publish(**chosen)
     return True

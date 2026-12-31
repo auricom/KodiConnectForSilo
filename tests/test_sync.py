@@ -1367,6 +1367,7 @@ def test_the_playing_episode_has_its_series_ratings_and_silos_badges(monkeypatch
     class Details(object):
         def get(self, kind, kodi_id):
             return {'details': {'season': 3, 'episode': 5, 'firstaired': '2026-07-19', 'ratings': {},
+                                'art': {'tvshow.silotint': 'image://FF8C5F4A/'},
                                 'streamdetails': {'video': [{'width': 3840, 'height': 2160, 'hdrtype': 'dolbyvision'}],
                                                   'audio': [{'codec': 'eac3_ddp_atmos', 'channels': 6}]}},
                     'show': {'mpaa': 'TV-MA', 'ratings': {'imdb': {'rating': 8.2}, 'themoviedb': {'rating': 8.4}}}}
@@ -1376,6 +1377,7 @@ def test_the_playing_episode_has_its_series_ratings_and_silos_badges(monkeypatch
     assert (published['playing.rating.imdb'], published['playing.rating.tmdb']) == ('8.2', '8.4')
     assert published['playing.badge3'] == 'ATMOS 5.1' and published['playing.mpaa'] == 'TV-MA'
     assert published['playing.air_date'] == '19 Jul 2026'
+    assert published['playing.tint'] == 'FF8C5F4A'  # its show's colour, for the pause screen
 
 
 def test_the_hero_extras_carry_tmdbs_score_for_kodis_lists():
